@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Random Group Generator</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f4f7f9;
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+        main {
+            background-color: #ffffff;
+            padding: 2.5rem;
+            border-radius: 12px;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 600px;
+            text-align: center;
+        }
+        h1 {
+            color: #1a2533;
+            margin-bottom: 0.5rem;
+        }
+        p {
+            color: #5a6777;
+            margin-bottom: 2rem;
+            font-size: 0.95rem;
+        }
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+        .control-group {
+            text-align: left;
+        }
+        label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+            color: #3d4a5c;
+        }
+        input[type="file"], input[type="number"] {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #dcdfe3;
+            border-radius: 6px;
+            font-size: 1rem;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 14px 20px;
+            font-size: 1rem;
+            font-weight: 600;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background-color 0.2s ease-in-out;
+            width: 100%;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        #results {
+            margin-top: 2rem;
+        }
+        canvas {
+            border: 1px solid #e0e4e8;
+            border-radius: 8px;
+            max-width: 100%;
+            height: auto;
+        }
+        #downloadLink {
+            display: none;
+            margin-top: 1rem;
+            padding: 12px 20px;
+            background-color: #28a745;
+            color: white;
+            text-decoration: none;
+            border-radius: 6px;
+            font-weight: 600;
+            transition: background-color 0.2s ease-in-out;
+        }
+        #downloadLink:hover {
+            background-color: #218838;
+        }
+    </style>
+</head>
+<body>
+
+    <main>
+        <h1>Random Group Generator</h1>
+        <p>Upload an Excel file to randomly sort names from Column A (starting at Row 4) into groups.</p>
+
+        <div class="controls">
+            <div class="control-group">
+                <label for="excelFile">1. Upload Excel File (.xlsx, .xls)</label>
+                <input type="file" id="excelFile" accept=".xlsx, .xls" required>
+            </div>
+            <div class="control-group">
+                <label for="groupCount">2. Enter Number of Groups</label>
+                <input type="number" id="groupCount" min="1" placeholder="e.g., 4" required>
+            </div>
+        </div>
+
+        <button id="processBtn">Generate Groups</button>
+
+        <div id="results">
+            <canvas id="groupCanvas"></canvas>
+            <a id="downloadLink">Download Image</a>
+        </div>
+    </main>
+
+    <script>
+        document.getElementById('processBtn').addEventListener('click', handleFile);
+
+        async function handleFile() {
+            const fileInput = document.getElementById('excelFile');
+            const groupCountInput = document.getElementById('groupCount');
+            const downloadLink = document.getElementById('downloadLink');
+
+            const file = fileInput.files[0];
+            const numGroups = parseInt(groupCountInput.value);
+
+            // --- 1. Validate Inputs ---
+            if (!file) {
+                alert("Please upload an Excel file.");
+                return;
+            }
+            if (isNaN(numGroups) || numGroups < 1) {
+                alert("Please enter a valid number of groups.");
+                return;
+            }
+
+            try {
+                // --- 2. Read and Parse the Excel File ---
+                const data = await file.arrayBuffer();
+                const workbook = XLSX.read(data);
+                const firstSheetName = workbook.SheetNames[0];
+                const worksheet = workbook.Sheets[firstSheetName];
+                
+                // Convert sheet to JSON, starting from row 4 (range: 3)
+                // header: 1 specifies that the data is an array of arrays
+                const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, range: 3 });
+
+                // Extract names from Column A (the first element of each row)
+                const names = rows
+                    .map(row => row[0])
+                    .filter(name => name && name.toString().trim() !== ''); // Filter out empty or blank cells
+
+                if (names.length === 0) {
+                    alert("No names found in Column A starting from Row 4. Please check your file.");
+                    return;
+                }
+                if (names.length < numGroups) {
+                    alert(`You cannot have more groups (${numGroups}) than people (${names.length}).`);
+                    return;
+                }
+                
+                // --- 3. Shuffle and Group Names ---
+                const shuffledNames = shuffleArray(names);
+                const groups = createGroups(shuffledNames, numGroups);
+
+                // --- 4. Draw to Canvas ---
+                drawGroupsOnCanvas(groups);
+                
+                // --- 5. Enable Download Link ---
+                const canvas = document.getElementById('groupCanvas');
+                downloadLink.href = canvas.toDataURL('image/png');
+                downloadLink.download = 'random-groups.png';
+                downloadLink.style.display = 'inline-block';
+
+            } catch (error) {
+                console.error("Error processing file:", error);
+                alert("An error occurred while processing the file. Please ensure it is a valid Excel file.");
+            }
+        }
+
+        /**
+         * Shuffles an array in place using the Fisher-Yates algorithm.
+         * @param {Array} array The array to shuffle.
+         * @returns {Array} The shuffled array.
+         */
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]]; // Swap elements
+            }
+            return array;
+        }
+
+        /**
+         * Distributes names into a specified number of groups.
+         * @param {Array<string>} names The array of names to distribute.
+         * @param {number} numGroups The number of groups to create.
+         * @returns {Array<Array<string>>} An array of groups, where each group is an array of names.
+         */
+        function createGroups(names, numGroups) {
+            const groups = Array.from({ length: numGroups }, () => []);
+            names.forEach((name, index) => {
+                groups[index % numGroups].push(name);
+            });
+            return groups;
+        }
+
+        /**
+         * Draws the generated groups onto the canvas element.
+         * @param {Array<Array<string>>} groups The array of groups to draw.
+         */
+        function drawGroupsOnCanvas(groups) {
+            const canvas = document.getElementById('groupCanvas');
+            const ctx = canvas.getContext('2d');
+
+            // --- Configuration for Drawing ---
+            const PADDING = 40;
+            const FONT_SIZE_HEADER = 20;
+            const FONT_SIZE_NAME = 16;
+            const LINE_HEIGHT_HEADER = 30;
+            const LINE_HEIGHT_NAME = 24;
+            const GROUP_SPACING = 20;
+            const CANVAS_WIDTH = 550;
+
+            // --- Calculate Required Canvas Height ---
+            let totalHeight = PADDING;
+            groups.forEach(group => {
+                totalHeight += LINE_HEIGHT_HEADER; // For "Group X" title
+                totalHeight += group.length * LINE_HEIGHT_NAME; // For names in the group
+                totalHeight += GROUP_SPACING; // Space after the group
+            });
+            totalHeight += PADDING - GROUP_SPACING; // Add final padding and remove last group spacing
+
+            // --- Set Canvas Dimensions and Background ---
+            canvas.width = CANVAS_WIDTH;
+            canvas.height = totalHeight;
+            ctx.fillStyle = 'white';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // --- Draw Content ---
+            let currentY = PADDING;
+            ctx.fillStyle = 'black';
+
+            groups.forEach((group, index) => {
+                // Draw Group Header
+                ctx.font = `bold ${FONT_SIZE_HEADER}px Arial`;
+                ctx.fillText(`Group ${index + 1}`, PADDING, currentY);
+                currentY += LINE_HEIGHT_HEADER;
+
+                // Draw Names in the Group
+                ctx.font = `${FONT_SIZE_NAME}px Arial`;
+                group.forEach(name => {
+                    ctx.fillText(name, PADDING + 20, currentY); // Indent names slightly
+                    currentY += LINE_HEIGHT_NAME;
+                });
+                
+                currentY += GROUP_SPACING;
+            });
+        }
+    </script>
+</body>
+</html>
