@@ -9,8 +9,8 @@
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            background-color: #1a2533; /* Dark background for the page */
-            color: #e0e4e8; /* Light text for the page */
+            background-color: #f4f7f9;
+            color: #333;
             display: flex;
             justify-content: center;
             align-items: flex-start; /* Align to top to see all canvases */
@@ -19,21 +19,20 @@
             padding: 20px;
         }
         main {
-            background-color: #2a3a4a; /* Darker card background */
+            background-color: #ffffff;
             padding: 2.5rem;
             border-radius: 12px;
-            box-shadow: 0 8px 30px rgba(0,0,0,0.25);
+            box-shadow: 0 8px 30px rgba(0,0,0,0.1);
             width: 100%;
             max-width: 700px;
             text-align: center;
-            border: 1px solid #4a5a6a;
         }
         h1 {
-            color: #ffffff; /* White heading */
+            color: #1a2533;
             margin-bottom: 0.5rem;
         }
         p {
-            color: #b0c4de; /* Lighter blue-gray text */
+            color: #5a6777;
             margin-bottom: 2rem;
             font-size: 0.95rem;
         }
@@ -50,30 +49,15 @@
             display: block;
             font-weight: 600;
             margin-bottom: 0.5rem;
-            color: #e0e4e8; /* Light text for labels */
+            color: #3d4a5c;
         }
         input[type="file"], input[type="number"] {
             width: 100%;
             padding: 10px;
-            background-color: #1a2533; /* Dark input background */
-            border: 1px solid #4a5a6a; /* Lighter border */
+            border: 1px solid #dcdfe3;
             border-radius: 6px;
             font-size: 1rem;
             box-sizing: border-box;
-            color: #e0e4e8; /* Light text in inputs */
-        }
-        /* Style for file input button */
-        input[type="file"]::file-selector-button {
-            background-color: #007bff;
-            color: white;
-            border: none;
-            padding: 10px 15px;
-            border-radius: 6px;
-            cursor: pointer;
-            transition: background-color 0.2s;
-        }
-        input[type="file"]::file-selector-button:hover {
-            background-color: #0056b3;
         }
         button {
             background-color: #007bff;
@@ -94,19 +78,19 @@
             margin-top: 2.5rem;
         }
         canvas {
-            border: 1px solid #4a5a6a; /* Lighter border for canvas */
+            border: 1px solid #e0e4e8;
             border-radius: 8px;
             max-width: 100%;
             height: auto;
         }
-        /* Styles for dynamically created elements are handled in JS */
+        /* Styles for dynamically created download links are handled in JS */
     </style>
 </head>
 <body>
 
     <main>
         <h1>Random Group Generator</h1>
-        <p>Upload an Excel file to randomly sort names into groups.</p>
+        <p>Upload an Excel file to randomly sort names from Column A (starting at Row 4) into groups.</p>
 
         <div class="controls">
             <div class="control-group">
@@ -156,11 +140,13 @@
                 const firstSheetName = workbook.SheetNames[0];
                 const worksheet = workbook.Sheets[firstSheetName];
                 
+                // Convert sheet to JSON, starting from row 4 (range: 3)
                 const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, range: 3 });
 
+                // Extract names from Column A
                 const names = rows
                     .map(row => row[0])
-                    .filter(name => name && name.toString().trim() !== ''); 
+                    .filter(name => name && name.toString().trim() !== ''); // Filter out empty cells
 
                 if (names.length === 0) {
                     alert("No names found in Column A starting from Row 4. Please check your file.");
@@ -178,78 +164,41 @@
                 // --- 4. Draw Groups on Multiple Canvases if Needed ---
                 const groupsPerCanvas = 3;
                 for (let i = 0; i < allGroups.length; i += groupsPerCanvas) {
+                    // Get the chunk of groups for the current canvas (e.g., groups 0-2, then 3-5, etc.)
                     const canvasGroups = allGroups.slice(i, i + groupsPerCanvas);
+                    
+                    // The actual group numbers to display (e.g., Group 1, Group 2... not Group 0)
                     const groupStartIndex = i;
+
                     createCanvasForGroups(canvasGroups, groupStartIndex);
                 }
 
-                // --- 5. Add "Download All" button if multiple canvases were created ---
-                if (allGroups.length > groupsPerCanvas) {
-                    createDownloadAllButton();
-                }
-
-            } catch (error)
-            {
+            } catch (error) {
                 console.error("Error processing file:", error);
                 alert("An error occurred while processing the file. Please ensure it is a valid Excel file.");
             }
         }
 
         /**
-         * Creates and prepends a "Download All" button to the results container.
-         */
-        function createDownloadAllButton() {
-            const resultsContainer = document.getElementById('results');
-            const downloadAllBtn = document.createElement('button');
-
-            downloadAllBtn.textContent = 'Download All Images';
-            // Style the button
-            downloadAllBtn.style.backgroundColor = '#17a2b8'; // A different color (info blue)
-            downloadAllBtn.style.color = 'white';
-            downloadAllBtn.style.border = 'none';
-            downloadAllBtn.style.padding = '14px 20px';
-            downloadAllBtn.style.fontSize = '1rem';
-            downloadAllBtn.style.fontWeight = '600';
-            downloadAllBtn.style.borderRadius = '6px';
-            downloadAllBtn.style.cursor = 'pointer';
-            downloadAllBtn.style.transition = 'background-color 0.2s ease-in-out';
-            downloadAllBtn.style.width = '100%';
-            downloadAllBtn.style.marginBottom = '2rem'; // Add space below the button
-            downloadAllBtn.onmouseover = () => { downloadAllBtn.style.backgroundColor = '#138496'; };
-            downloadAllBtn.onmouseout = () => { downloadAllBtn.style.backgroundColor = '#17a2b8'; };
-
-            // Add the click event listener to download all images
-            downloadAllBtn.addEventListener('click', () => {
-                const downloadLinks = resultsContainer.querySelectorAll('a');
-                let delay = 0;
-                downloadLinks.forEach(link => {
-                    // Use a timeout to trigger clicks sequentially, which is more reliable
-                    setTimeout(() => {
-                        link.click();
-                    }, delay);
-                    delay += 500; // 0.5 second delay between each download start
-                });
-            });
-
-            // Add the button to the top of the results section
-            resultsContainer.prepend(downloadAllBtn);
-        }
-
-        /**
          * Creates a canvas, draws a set of groups on it, and adds a download link.
+         * @param {Array<Array<string>>} groups The chunk of groups to draw.
+         * @param {number} groupStartIndex The starting index for group numbering (e.g., 0 for Group 1).
          */
         function createCanvasForGroups(groups, groupStartIndex) {
             const resultsContainer = document.getElementById('results');
-            const canvasIndex = groupStartIndex / 3; 
+            const canvasIndex = groupStartIndex / 3; // 0 for the first canvas, 1 for the second, etc.
 
+            // Create container for each canvas and its link
             const container = document.createElement('div');
             container.style.marginBottom = '2rem';
             
             const canvas = document.createElement('canvas');
             const downloadLink = document.createElement('a');
 
+            // Draw the groups on the newly created canvas
             drawGroupsOnCanvasHorizontal(groups, canvas, groupStartIndex);
 
+            // Configure and style the download link
             downloadLink.href = canvas.toDataURL('image/png');
             downloadLink.download = `random-groups-part-${canvasIndex + 1}.png`;
             downloadLink.textContent = `Download Image ${canvasIndex + 1}`;
@@ -265,6 +214,7 @@
             downloadLink.onmouseover = () => { downloadLink.style.backgroundColor = '#218838'; };
             downloadLink.onmouseout = () => { downloadLink.style.backgroundColor = '#28a745'; };
 
+            // Append the new elements to the DOM
             container.appendChild(canvas);
             container.appendChild(downloadLink);
             resultsContainer.appendChild(container);
@@ -272,6 +222,8 @@
 
         /**
          * Shuffles an array in place using the Fisher-Yates algorithm.
+         * @param {Array} array The array to shuffle.
+         * @returns {Array} The shuffled array.
          */
         function shuffleArray(array) {
             for (let i = array.length - 1; i > 0; i--) {
@@ -283,6 +235,9 @@
 
         /**
          * Distributes names into a specified number of groups.
+         * @param {Array<string>} names The array of names to distribute.
+         * @param {number} numGroups The number of groups to create.
+         * @returns {Array<Array<string>>} An array of groups.
          */
         function createGroups(names, numGroups) {
             const groups = Array.from({ length: numGroups }, () => []);
@@ -293,24 +248,38 @@
         }
 
         /**
-         * Draws groups horizontally on a canvas at high resolution with a dark theme.
+         * Draws groups horizontally on a canvas.
+         * @param {Array<Array<string>>} groups The groups to draw.
+         * @param {HTMLCanvasElement} canvas The canvas element to draw on.
+         * @param {number} groupStartIndex The starting index for group numbering.
          */
         function drawGroupsOnCanvasHorizontal(groups, canvas, groupStartIndex) {
             const ctx = canvas.getContext('2d');
 
-            canvas.width = 1920;
-            canvas.height = 1080;
+            // --- Configuration ---
+            const PADDING = 40;
+            const COLUMN_WIDTH = 200; // Fixed width for each group column
+            const FONT_SIZE_HEADER = 22;
+            const FONT_SIZE_NAME = 16;
+            const LINE_HEIGHT_HEADER = 35;
+            const LINE_HEIGHT_NAME = 25;
 
-            const scale = 2.8; 
-            const PADDING = 80 * scale;
-            const COLUMN_WIDTH = 200 * scale;
-            const FONT_SIZE_HEADER = 24 * scale;
-            const FONT_SIZE_NAME = 18 * scale;
-            const LINE_HEIGHT_HEADER = 40 * scale;
-            const LINE_HEIGHT_NAME = 30 * scale;
+            // --- Calculate Canvas Dimensions ---
+            const numColumns = groups.length;
+            const canvasWidth = (COLUMN_WIDTH * numColumns) + PADDING;
+            
+            let maxNamesInGroup = 0;
+            groups.forEach(group => {
+                if (group.length > maxNamesInGroup) {
+                    maxNamesInGroup = group.length;
+                }
+            });
+            const canvasHeight = PADDING * 2 + LINE_HEIGHT_HEADER + (maxNamesInGroup * LINE_HEIGHT_NAME);
 
-            // --- Set Background to Black ---
-            ctx.fillStyle = 'black';
+            // --- Set Canvas Dimensions and Background ---
+            canvas.width = canvasWidth;
+            canvas.height = canvasHeight;
+            ctx.fillStyle = 'white';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
             
             // --- Draw Content ---
@@ -319,19 +288,21 @@
             groups.forEach((group, index) => {
                 let currentY = PADDING;
                 
-                // --- Draw Group Header in White ---
-                ctx.fillStyle = 'white';
+                // Draw Group Header
+                ctx.fillStyle = '#1a2533';
                 ctx.font = `bold ${FONT_SIZE_HEADER}px Arial`;
                 ctx.fillText(`Group ${groupStartIndex + index + 1}`, currentX, currentY);
                 currentY += LINE_HEIGHT_HEADER;
 
-                // --- Draw Names in White ---
+                // Draw Names in the Group
+                ctx.fillStyle = '#333';
                 ctx.font = `${FONT_SIZE_NAME}px Arial`;
                 group.forEach(name => {
-                    ctx.fillText(name, currentX + (10 * scale), currentY);
+                    ctx.fillText(name, currentX + 10, currentY); // Indent names
                     currentY += LINE_HEIGHT_NAME;
                 });
 
+                // Move to the next column position
                 currentX += COLUMN_WIDTH;
             });
         }
