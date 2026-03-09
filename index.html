@@ -99,6 +99,38 @@
             max-width: 100%;
             height: auto;
         }
+        .mode-toggle {
+            display: flex;
+            gap: 0;
+            border: 1px solid #4a5a6a;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        .mode-toggle input[type="radio"] {
+            display: none;
+        }
+        .mode-toggle label {
+            flex: 1;
+            padding: 10px;
+            margin: 0;
+            text-align: center;
+            cursor: pointer;
+            background-color: #1a2533;
+            color: #b0c4de;
+            font-weight: 600;
+            transition: background-color 0.2s, color 0.2s;
+            border: none;
+        }
+        .mode-toggle input[type="radio"]:checked + label {
+            background-color: #007bff;
+            color: white;
+        }
+        .mode-toggle label:hover {
+            background-color: #2a3a4a;
+        }
+        .mode-toggle input[type="radio"]:checked + label:hover {
+            background-color: #0056b3;
+        }
     </style>
 </head>
 <body>
@@ -113,12 +145,21 @@
                 <input type="file" id="excelFile" accept=".xlsx, .xls" required>
             </div>
             <div class="control-group">
-                <label for="groupCount">2. Enter Number of Groups</label>
-                <input type="number" id="groupCount" min="1" placeholder="e.g., 5" required>
+                <label>2. Group Size Mode</label>
+                <div class="mode-toggle">
+                    <input type="radio" id="modeNumGroups" name="sizeMode" value="numGroups" checked>
+                    <label for="modeNumGroups">Number of Groups</label>
+                    <input type="radio" id="modeMaxSize" name="sizeMode" value="maxSize">
+                    <label for="modeMaxSize">Max People per Group</label>
+                </div>
             </div>
-            <div class="control-group">
-                <label for="groupingStrategy">3. Grouping Strategy</label>
-                <select id="groupingStrategy"></select>
+            <div class="control-group" id="numGroupsControl">
+                <label for="groupCount">3. Enter Number of Groups</label>
+                <input type="number" id="groupCount" min="1" placeholder="e.g., 5">
+            </div>
+            <div class="control-group" id="maxSizeControl" style="display: none;">
+                <label for="maxGroupSize">3. Enter Max People per Group</label>
+                <input type="number" id="maxGroupSize" min="1" placeholder="e.g., 10">
             </div>
         </div>
 
@@ -136,36 +177,6 @@
          */
 
         const groupingStrategies = {
-            balancedGrouping: {
-                displayName: 'Balanced (by First Visit)',
-                group: function(people, numGroups) {
-                    const randomnessWeight = 0.5; 
-                    console.log(`Using Balanced Grouping with ${randomnessWeight * 100}% randomness...`);
-                    const sortedPeople = [...people].sort((a, b) => new Date(a['First Visit'] || 0) - new Date(b['First Visit'] || 0));
-                    const partiallyShuffled = [...sortedPeople];
-                    const swaps = Math.floor((partiallyShuffled.length / 2) * randomnessWeight);
-                    for (let i = 0; i < swaps; i++) {
-                        const index1 = Math.floor(Math.random() * partiallyShuffled.length);
-                        const index2 = Math.floor(Math.random() * partiallyShuffled.length);
-                        [partiallyShuffled[index1], partiallyShuffled[index2]] = [partiallyShuffled[index2], partiallyShuffled[index1]];
-                    }
-                    const groups = Array.from({ length: numGroups }, () => []);
-                    let groupIndex = 0;
-                    let direction = 1;
-                    while (partiallyShuffled.length > 0) {
-                        groups[groupIndex].push(partiallyShuffled.shift());
-                        groupIndex += direction;
-                        if (groupIndex >= numGroups) {
-                            groupIndex = numGroups - 1;
-                            direction = -1;
-                        } else if (groupIndex < 0) {
-                            groupIndex = 0;
-                            direction = 1;
-                        }
-                    }
-                    return groups;
-                }
-            },
             randomGrouping: {
                 displayName: 'Purely Random',
                 group: function(people, numGroups) {
@@ -190,35 +201,49 @@
          * MAIN APPLICATION LOGIC
          * ===================================================================
          */
-        
-        // --- Populate the strategy dropdown dynamically ---
-        const strategySelect = document.getElementById('groupingStrategy');
-        for (const key in groupingStrategies) {
-            const option = document.createElement('option');
-            option.value = key;
-            option.textContent = groupingStrategies[key].displayName;
-            strategySelect.appendChild(option);
-        }
+
+        // --- Mode toggle: show/hide the correct input ---
+        document.querySelectorAll('input[name="sizeMode"]').forEach(radio => {
+            radio.addEventListener('change', () => {
+                const isNumGroups = document.getElementById('modeNumGroups').checked;
+                document.getElementById('numGroupsControl').style.display = isNumGroups ? '' : 'none';
+                document.getElementById('maxSizeControl').style.display = isNumGroups ? 'none' : '';
+            });
+        });
 
         document.getElementById('processBtn').addEventListener('click', handleFile);
 
         async function handleFile() {
             const fileInput = document.getElementById('excelFile');
-            const groupCountInput = document.getElementById('groupCount');
             const resultsContainer = document.getElementById('results');
 
             const file = fileInput.files[0];
-            const numGroups = parseInt(groupCountInput.value);
-            const selectedStrategyKey = strategySelect.value;
+            const isNumGroups = document.getElementById('modeNumGroups').checked;
 
             // --- 1. Validate Inputs ---
             if (!file) {
                 alert("Please upload an Excel file.");
                 return;
             }
-            if (isNaN(numGroups) || numGroups < 1) {
-                alert("Please enter a valid number of groups.");
-                return;
+
+            let numGroups;
+            if (isNumGroups) {
+                const groupCountInput = document.getElementById('groupCount');
+                numGroups = parseInt(groupCountInput.value);
+                if (isNaN(numGroups) || numGroups < 1) {
+                    alert("Please enter a valid number of groups.");
+                    return;
+                }
+            } else {
+                const maxGroupSizeInput = document.getElementById('maxGroupSize');
+                const maxSize = parseInt(maxGroupSizeInput.value);
+                if (isNaN(maxSize) || maxSize < 1) {
+                    alert("Please enter a valid max group size.");
+                    return;
+                }
+                // numGroups will be calculated after we know total people count
+                numGroups = null;
+                var pendingMaxSize = maxSize;
             }
 
             resultsContainer.innerHTML = '';
@@ -229,23 +254,31 @@
                 const workbook = XLSX.read(data);
                 const firstSheetName = workbook.SheetNames[0];
                 const worksheet = workbook.Sheets[firstSheetName];
-                
+
                 const people = XLSX.utils.sheet_to_json(worksheet, { range: 2 });
 
                 if (people.length === 0) {
                     alert("No data found starting from Row 4. Please check your file.");
                     return;
                 }
-                if (!people[0].hasOwnProperty('Person') || !people[0].hasOwnProperty('First Visit')) {
-                    alert("Could not find a 'Person' and/or 'First Visit' column in the header (Row 3). Please check your file.");
+                if (!people[0].hasOwnProperty('Person')) {
+                    alert("Could not find a 'Person' column in the header (Row 3). Please check your file.");
                     return;
                 }
+
+                // --- Calculate numGroups from max size if needed ---
+                if (numGroups === null) {
+                    numGroups = Math.ceil(people.length / pendingMaxSize);
+                    if (numGroups < 1) numGroups = 1;
+                }
+
                 if (people.length < numGroups) {
                     alert(`You cannot have more groups (${numGroups}) than people (${people.length}).`);
                     return;
                 }
-                
+
                 // --- 3. Group People ---
+                const selectedStrategyKey = Object.keys(groupingStrategies)[0];
                 const groupingAlgorithm = groupingStrategies[selectedStrategyKey].group;
                 let allGroups = groupingAlgorithm(people, numGroups);
 
@@ -308,11 +341,11 @@
 
         function createCanvasForGroups(groups, groupStartIndex) {
             const resultsContainer = document.getElementById('results');
-            const canvasIndex = groupStartIndex / 3; 
+            const canvasIndex = groupStartIndex / 3;
 
             const container = document.createElement('div');
             container.style.marginBottom = '2rem';
-            
+
             const canvas = document.createElement('canvas');
             const downloadLink = document.createElement('a');
 
@@ -355,14 +388,14 @@
 
             ctx.fillStyle = 'black';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
-            
+
             const numColumns = groups.length;
             const totalContentWidth = (COLUMN_WIDTH * numColumns) + (COLUMN_SPACING * (numColumns > 1 ? numColumns - 1 : 0));
             let currentX = (canvas.width - totalContentWidth) / 2;
 
             groups.forEach((group, index) => {
                 let currentY = PADDING_Y;
-                
+
                 ctx.fillStyle = 'white';
                 ctx.font = `bold ${FONT_SIZE_HEADER}px Arial`;
                 ctx.fillText(`Group ${groupStartIndex + index + 1}`, currentX, currentY);
@@ -373,14 +406,14 @@
                     const name = person.Person;
                     let currentFontSize = BASE_FONT_SIZE_NAME;
                     ctx.font = `${currentFontSize}px Arial`;
-                    
+
                     const nameWidth = ctx.measureText(name).width;
                     if (nameWidth > maxNameWidthAllowed) {
                         const scale = maxNameWidthAllowed / nameWidth;
                         currentFontSize = Math.max(BASE_FONT_SIZE_NAME * scale, BASE_FONT_SIZE_NAME * MIN_FONT_SCALE);
                         ctx.font = `${currentFontSize}px Arial`;
                     }
-                    
+
                     const currentLineHeight = currentFontSize * 1.4;
                     ctx.fillText(name, currentX + NAME_INDENT, currentY);
                     currentY += currentLineHeight;
