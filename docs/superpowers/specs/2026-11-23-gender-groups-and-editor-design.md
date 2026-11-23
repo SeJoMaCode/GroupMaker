@@ -58,6 +58,14 @@ of people. Headings: `Group 1`, `Group 2`, …
 - Validation: N must be at least the number of non-empty sides (1 or 2), and
   each side cannot have more groups than people; the allocation is adjusted to
   respect this, and if impossible an alert explains why.
+- **Group gender chips (Number of Groups mode only)** (added 2026-11-23 at user
+  request, so groups match leaders picked in advance): a row of chips, one per
+  group (`1 M`, `2 W`, …), click to switch. Defaults to the headcount split,
+  men first. The clicked pattern is saved in localStorage
+  (`groupmaker.groupGenders`) and reused when the group count matches.
+  Generation fills each numbered group from its chip's gender; alerts if a
+  gender present in the file has no group, or a gender has more groups than
+  people. Reshuffle keeps the pattern. Max People per Group mode is unchanged.
 - If there are no Male or Female people at all, an alert explains that.
 - Each side is shuffled into its own groups with `randomGrouping`.
 - Unknowns go to the **Unplaced** list.

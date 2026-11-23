@@ -88,7 +88,35 @@
         return { men, women };
     }
 
-    function buildBoard(people, { byGender = false, sizeMode = 'numGroups', size, rng = Math.random } = {}) {
+    // Default per-group genders for the chips: the headcount split, men first.
+    // Pass null counts when no file is loaded yet; falls back to an even split.
+    function defaultGroupGenders(menCount, womenCount, numGroups) {
+        let men = Math.ceil(numGroups / 2);
+        if (menCount !== null && womenCount !== null) {
+            try {
+                men = allocateGroups(menCount, womenCount, numGroups).men;
+            } catch (error) {
+                // Impossible split for this file; keep the even split.
+            }
+        }
+        return Array.from({ length: numGroups }, (_, i) => (i < men ? 'Men' : 'Women'));
+    }
+
+    function checkGroupGenders(peopleCount, groupCount, one, many, label) {
+        if (peopleCount > 0 && groupCount === 0) {
+            throw new Error(`There are ${many} in this file but no group is set to ${label}.`);
+        }
+        if (groupCount > peopleCount) {
+            const have = peopleCount === 0 ? `no ${many}`
+                : peopleCount === 1 ? `only 1 ${one}` : `only ${peopleCount} ${many}`;
+            throw new Error(`${groupCount} ${groupCount === 1 ? 'group is' : 'groups are'} set to ${label} `
+                + `but there ${peopleCount === 1 ? 'is' : 'are'} ${have}.`);
+        }
+    }
+
+    // groupGenders: optional ['Men' | 'Women', ...], one per group in number order
+    // (gender mode with Number of Groups only). Without it, men's groups come first.
+    function buildBoard(people, { byGender = false, sizeMode = 'numGroups', size, groupGenders = null, rng = Math.random } = {}) {
         const strategy = groupingStrategies.randomGrouping;
         // Groups are numbered straight through. In gender mode each also gets an
         // informational label ('Men' / 'Women') for the board; it is never drawn on slides.
@@ -109,6 +137,20 @@
         const unplaced = people.filter(p => p.gender === 'Unknown');
         if (men.length + women.length === 0) {
             throw new Error('No one is marked Male or Female in the Gender column, so there is nothing to separate.');
+        }
+        if (sizeMode === 'numGroups' && groupGenders) {
+            const wanted = {
+                Men: groupGenders.filter(g => g === 'Men').length,
+                Women: groupGenders.filter(g => g === 'Women').length,
+            };
+            checkGroupGenders(men.length, wanted.Men, 'man', 'men', 'Men');
+            checkGroupGenders(women.length, wanted.Women, 'woman', 'women', 'Women');
+            const pools = {
+                Men: strategy.group(men, wanted.Men, rng),
+                Women: strategy.group(women, wanted.Women, rng),
+            };
+            const groups = groupGenders.map(label => ({ label, members: pools[label].shift() }));
+            return { groups: numbered(groups), unplaced, edited: false };
         }
         const counts = sizeMode === 'maxSize'
             ? { men: Math.ceil(men.length / size), women: Math.ceil(women.length / size) }
@@ -167,7 +209,7 @@
 
     const api = {
         UNPLACED, normalizeGender, parsePeople, shuffle, groupingStrategies,
-        allocateGroups, buildBoard, movePerson, renameGroup, summarizeBoard, paginate,
+        allocateGroups, defaultGroupGenders, buildBoard, movePerson, renameGroup, summarizeBoard, paginate,
     };
     if (typeof module === 'object' && module.exports) {
         module.exports = api;

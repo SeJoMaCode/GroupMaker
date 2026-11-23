@@ -109,6 +109,49 @@
         button:hover {
             background-color: #0056b3;
         }
+        .gender-chips {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.5rem 0.75rem;
+            margin-top: 1rem;
+            text-align: left;
+        }
+        .gender-chips[hidden] {
+            display: none;
+        }
+        .chips-hint {
+            color: #b0c4de;
+            font-size: 0.9rem;
+        }
+        .chip-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+        }
+        .gender-chip {
+            width: auto;
+            padding: 4px 12px;
+            font-size: 0.9rem;
+            border-radius: 999px;
+            border: 1px solid;
+        }
+        .gender-chip.men {
+            background-color: #1d3f66;
+            border-color: #007bff;
+            color: #cfe4ff;
+        }
+        .gender-chip.men:hover {
+            background-color: #26507f;
+        }
+        .gender-chip.women {
+            background-color: #5a2442;
+            border-color: #e83e8c;
+            color: #ffd3e8;
+        }
+        .gender-chip.women:hover {
+            background-color: #702e53;
+        }
         #results {
             margin-top: 1.5rem;
         }
@@ -312,6 +355,12 @@
             <button id="processBtn">Generate Groups</button>
         </div>
 
+        <!-- Gender mode + Number of Groups: which numbered groups are men's / women's -->
+        <div class="gender-chips" id="genderChips" hidden>
+            <span class="chips-hint">Group genders (click to switch):</span>
+            <div class="chip-list" id="chipList"></div>
+        </div>
+
         <div id="results">
             <div class="board-toolbar" id="boardToolbar" hidden>
                 <button id="reshuffleBtn" type="button">Reshuffle</button>
@@ -348,10 +397,106 @@
                 const isNumGroups = document.getElementById('modeNumGroups').checked;
                 document.getElementById('numGroupsControl').style.display = isNumGroups ? '' : 'none';
                 document.getElementById('maxSizeControl').style.display = isNumGroups ? 'none' : '';
+                renderGenderChips();
             });
         });
 
         document.getElementById('processBtn').addEventListener('click', handleFile);
+
+        // Rows from the first sheet, skipping rows 1-2; row 3 is the header row.
+        async function readRows(file) {
+            const workbook = XLSX.read(await file.arrayBuffer());
+            const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+            return XLSX.utils.sheet_to_json(worksheet, { header: 1, range: 2, defval: '' });
+        }
+
+        function headcount(people) {
+            return {
+                men: people.filter(p => p.gender === 'Male').length,
+                women: people.filter(p => p.gender === 'Female').length,
+            };
+        }
+
+        /**
+         * ===================================================================
+         * GENDER CHIPS
+         * Which numbered groups are men's / women's, so they can match leaders
+         * picked in advance. The pattern is remembered in this browser.
+         * ===================================================================
+         */
+
+        const CHIPS_STORAGE_KEY = 'groupmaker.groupGenders';
+        let chipGenders = [];
+        let chipsChosen = false;   // clicked, or loaded from a saved pattern
+        let fileHeadcount = null;  // { men, women } of the chosen file, for the default split
+
+        function chipsActive() {
+            return document.getElementById('byGender').checked && document.getElementById('modeNumGroups').checked;
+        }
+
+        function loadSavedGenders() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(CHIPS_STORAGE_KEY));
+                return Array.isArray(saved) && saved.every(g => g === 'Men' || g === 'Women') ? saved : null;
+            } catch (error) {
+                return null;
+            }
+        }
+
+        function renderGenderChips() {
+            const container = document.getElementById('genderChips');
+            const numGroups = parseInt(document.getElementById('groupCount').value);
+            if (!chipsActive() || isNaN(numGroups) || numGroups < 1) {
+                container.hidden = true;
+                return;
+            }
+            // A new group count starts from the saved pattern if it fits, else the default.
+            if (chipGenders.length !== numGroups) {
+                const saved = loadSavedGenders();
+                chipsChosen = saved !== null && saved.length === numGroups;
+                chipGenders = chipsChosen ? saved : [];
+            }
+            if (!chipsChosen) {
+                chipGenders = GroupMaker.defaultGroupGenders(
+                    fileHeadcount ? fileHeadcount.men : null,
+                    fileHeadcount ? fileHeadcount.women : null,
+                    numGroups
+                );
+            }
+
+            const list = document.getElementById('chipList');
+            list.innerHTML = '';
+            chipGenders.forEach((gender, i) => {
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'gender-chip ' + (gender === 'Men' ? 'men' : 'women');
+                chip.textContent = `${i + 1} ${gender === 'Men' ? 'M' : 'W'}`;
+                chip.title = `Group ${i + 1}: ${gender} (click to switch)`;
+                chip.addEventListener('click', () => {
+                    chipGenders[i] = gender === 'Men' ? 'Women' : 'Men';
+                    chipsChosen = true;
+                    localStorage.setItem(CHIPS_STORAGE_KEY, JSON.stringify(chipGenders));
+                    renderGenderChips();
+                });
+                list.appendChild(chip);
+            });
+            container.hidden = false;
+        }
+
+        document.getElementById('byGender').addEventListener('change', renderGenderChips);
+        document.getElementById('groupCount').addEventListener('input', renderGenderChips);
+        document.getElementById('excelFile').addEventListener('change', async () => {
+            fileHeadcount = null;
+            const file = document.getElementById('excelFile').files[0];
+            if (file) {
+                try {
+                    fileHeadcount = headcount(GroupMaker.parsePeople(await readRows(file)));
+                } catch (error) {
+                    // Problems with the file are reported when Generate is clicked.
+                }
+            }
+            renderGenderChips();
+        });
 
         function readOptions() {
             const isNumGroups = document.getElementById('modeNumGroups').checked;
@@ -380,10 +525,7 @@
 
             let rows;
             try {
-                const workbook = XLSX.read(await file.arrayBuffer());
-                const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-                // Skip rows 1-2; row 3 is the header row.
-                rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, range: 2, defval: '' });
+                rows = await readRows(file);
             } catch (error) {
                 console.error("Error processing file:", error);
                 alert("An error occurred while processing the file. Please ensure it is a valid Excel file.");
@@ -392,6 +534,11 @@
 
             try {
                 const people = GroupMaker.parsePeople(rows, { requireGender: options.byGender });
+                if (chipsActive()) {
+                    fileHeadcount = headcount(people);
+                    renderGenderChips();
+                    options.groupGenders = [...chipGenders];
+                }
                 board = GroupMaker.buildBoard(people, options);
                 lastPeople = people;
                 lastOptions = options;

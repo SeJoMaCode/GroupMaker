@@ -201,3 +201,41 @@ test('summarizeBoard describes placed people and group sizes', () => {
     const single = { groups: [{ title: 'Group 1', members: people({ Male: 1 }) }], unplaced: [], edited: false };
     assert.equal(GM.summarizeBoard(single), '1 group · 1 person · size 1');
 });
+
+test('defaultGroupGenders follows the headcount split, men first', () => {
+    assert.deepEqual(GM.defaultGroupGenders(40, 20, 6), ['Men', 'Men', 'Men', 'Men', 'Women', 'Women']);
+    assert.deepEqual(GM.defaultGroupGenders(0, 5, 2), ['Women', 'Women']);
+    // Headcount unknown (no file yet) or impossible split: even split, men first.
+    assert.deepEqual(GM.defaultGroupGenders(null, null, 5), ['Men', 'Men', 'Men', 'Women', 'Women']);
+    assert.deepEqual(GM.defaultGroupGenders(3, 3, 1), ['Men']);
+});
+
+test('buildBoard uses groupGenders to pick each numbered group\'s gender', () => {
+    const everyone = people({ Male: 4, Female: 4, Unknown: 1 });
+    const board = GM.buildBoard(everyone, {
+        byGender: true, sizeMode: 'numGroups', size: 3, groupGenders: ['Women', 'Men', 'Women'], rng: seeded(),
+    });
+    assert.deepEqual(titles(board), ['Group 1', 'Group 2', 'Group 3']);
+    assert.deepEqual(board.groups.map(g => g.label), ['Women', 'Men', 'Women']);
+    assert.ok(board.groups[1].members.length === 4 && board.groups[1].members.every(p => p.gender === 'Male'));
+    assert.ok([0, 2].every(i => board.groups[i].members.every(p => p.gender === 'Female')));
+    assert.deepEqual(ids(board.groups[0].members.concat(board.groups[2].members)), [4, 5, 6, 7]);
+    assert.deepEqual(ids(board.unplaced), [8]);
+});
+
+test('buildBoard rejects groupGenders that do not fit the file', () => {
+    const everyone = people({ Male: 3, Female: 3 });
+    const build = groupGenders => GM.buildBoard(everyone, { byGender: true, sizeMode: 'numGroups', size: 3, groupGenders });
+    assert.throws(() => build(['Men', 'Men', 'Men']), /women in this file but no group is set to Women/);
+    assert.throws(() => build(['Women', 'Women', 'Women']), /men in this file but no group is set to Men/);
+    assert.throws(() => GM.buildBoard(people({ Male: 1, Female: 3 }), {
+        byGender: true, sizeMode: 'numGroups', size: 3, groupGenders: ['Men', 'Men', 'Women'],
+    }), /2 groups are set to Men but there is only 1 man/);
+});
+
+test('buildBoard ignores groupGenders in Max People per Group mode', () => {
+    const board = GM.buildBoard(people({ Male: 6, Female: 3 }), {
+        byGender: true, sizeMode: 'maxSize', size: 3, groupGenders: ['Women'],
+    });
+    assert.deepEqual(board.groups.map(g => g.label), ['Men', 'Men', 'Women']);
+});

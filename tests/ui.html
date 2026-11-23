@@ -20,7 +20,9 @@
         const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
         // Fresh copy of the app for each test; alert/confirm are captured.
-        async function loadApp() {
+        // keepStorage: keep the saved chip pattern from the previous load.
+        async function loadApp({ keepStorage = false } = {}) {
+            if (!keepStorage) localStorage.removeItem('groupmaker.groupGenders');
             const frame = document.getElementById('app');
             await new Promise(resolve => { frame.onload = resolve; frame.src = '../index.html?' + Math.random(); });
             const win = frame.contentWindow;
@@ -43,16 +45,36 @@
         function setFile(win, file) {
             const dt = new win.DataTransfer();
             dt.items.add(file);
-            win.document.getElementById('excelFile').files = dt.files;
+            const input = win.document.getElementById('excelFile');
+            input.files = dt.files;
+            input.dispatchEvent(new win.Event('change'));
         }
 
-        async function generate(win, { byGender, sizeMode = 'numGroups', size }) {
+        // Run Generate and wait for it to finish. Awaiting the handler itself is
+        // deterministic; a fixed wait races real file reads under virtual time.
+        // (generateConfirmsWhenEdited still covers the button's click wiring.)
+        async function runGenerate(win) {
+            await win.handleFile();
+        }
+
+        async function setOptions(win, { byGender, sizeMode = 'numGroups', size }) {
             const doc = win.document;
-            doc.getElementById('byGender').checked = byGender;
+            const toggle = doc.getElementById('byGender');
+            toggle.checked = byGender;
+            toggle.dispatchEvent(new win.Event('change'));
             doc.getElementById(sizeMode === 'numGroups' ? 'modeNumGroups' : 'modeMaxSize').click();
-            doc.getElementById(sizeMode === 'numGroups' ? 'groupCount' : 'maxGroupSize').value = size;
-            doc.getElementById('processBtn').click();
-            await wait(300);
+            const number = doc.getElementById(sizeMode === 'numGroups' ? 'groupCount' : 'maxGroupSize');
+            number.value = size;
+            number.dispatchEvent(new win.Event('input'));
+            await wait(100);
+        }
+
+        const chipTexts = win => [...win.document.querySelectorAll('#chipList .gender-chip')].map(c => c.textContent);
+        const labels = win => win.eval('board').groups.map(g => g.label);
+
+        async function generate(win, { byGender, sizeMode = 'numGroups', size }) {
+            await setOptions(win, { byGender, sizeMode, size });
+            await runGenerate(win);
         }
 
         function rowsFor(counts) {
@@ -232,6 +254,51 @@
                 check('foreign drop: board unchanged', JSON.stringify(win.eval('board')) === snapshot);
                 check('foreign drop: not edited', win.eval('board').edited === false);
                 check('foreign drop: no drag-over left', win.document.querySelector('.drag-over') === null);
+            },
+            async function chipsDefaultToHeadcountSplit() {
+                const win = await loadApp();
+                setFile(win, makeWorkbookFile(win, rowsFor({ Male: 6, Female: 3, Unknown: 2 })));
+                await setOptions(win, { byGender: true, size: 3 });
+                check('chips: shown in gender + Number of Groups mode', !win.document.getElementById('genderChips').hidden);
+                check('chips: default 1 M, 2 M, 3 W', chipTexts(win).join() === '1 M,2 M,3 W');
+            },
+            async function chipsHiddenOtherwise() {
+                const win = await loadApp();
+                await setOptions(win, { byGender: false, size: 3 });
+                check('chips: hidden with toggle off', win.document.getElementById('genderChips').hidden);
+                await setOptions(win, { byGender: true, sizeMode: 'maxSize', size: 3 });
+                check('chips: hidden in Max People mode', win.document.getElementById('genderChips').hidden);
+            },
+            async function clickedChipsDecideGroupGenders() {
+                const win = await loadApp();
+                setFile(win, makeWorkbookFile(win, rowsFor({ Male: 6, Female: 3, Unknown: 2 })));
+                await setOptions(win, { byGender: true, size: 3 });
+                win.document.querySelector('#chipList .gender-chip').click();
+                check('chips: click switches 1 to W', chipTexts(win).join() === '1 W,2 M,3 W');
+                await runGenerate(win);
+                check('chips: board follows chips', labels(win).join() === 'Women,Men,Women');
+                check('chips: Group 1 is all women', win.eval('board').groups[0].members.every(p => p.gender === 'Female'));
+                check('chips: Group 2 has all 6 men', win.eval('board').groups[1].members.length === 6);
+                win.document.getElementById('reshuffleBtn').click();
+                check('chips: Reshuffle keeps pattern', labels(win).join() === 'Women,Men,Women');
+            },
+            async function chipsThatDoNotFitAlert() {
+                const win = await loadApp();
+                setFile(win, makeWorkbookFile(win, rowsFor({ Male: 6, Female: 3 })));
+                await setOptions(win, { byGender: true, size: 3 });
+                win.document.querySelectorAll('#chipList .gender-chip')[2].click();
+                await runGenerate(win);
+                check('chips: all-Men pattern alerts', win.alerts.some(a => a.includes('no group is set to Women')));
+            },
+            async function chipPatternIsRemembered() {
+                let win = await loadApp();
+                await setOptions(win, { byGender: true, size: 3 });
+                win.document.querySelectorAll('#chipList .gender-chip')[0].click();
+                win = await loadApp({ keepStorage: true });
+                await setOptions(win, { byGender: true, size: 3 });
+                check('chips: pattern remembered', chipTexts(win).join() === '1 W,2 M,3 W');
+                await setOptions(win, { byGender: true, size: 4 });
+                check('chips: other group count uses default', chipTexts(win).join() === '1 M,2 M,3 W,4 W');
             },
             // --- end of tests ---
         ];

@@ -27,7 +27,11 @@ Other columns are ignored.
    - Men and women are grouped separately. Groups are still numbered
      `Group 1`, `Group 2`, … (men's groups first); each card on the board is
      labelled Men or Women, but the slides only show the group name.
-   - With Number of Groups, the groups are split between men and women by headcount.
+   - With Number of Groups, a row of chips (`1 M`, `2 M`, `3 W`, …) shows which
+     numbered groups are men's and which are women's. They start from a split by
+     headcount; click a chip to switch it so groups match leaders you've already
+     picked. The pattern is remembered in this browser for next time (as long as
+     the number of groups is the same).
    - With Max People per Group, each gender is sized separately.
    - People marked `Unknown` go to **Unplaced** for you to place by hand.
 4. Click **Generate Groups**.

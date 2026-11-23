@@ -6,8 +6,12 @@ cd "$(dirname "$0")/.."
 PORT="${PORT:-8765}"
 python3 -m http.server "$PORT" --bind 127.0.0.1 >/dev/null 2>&1 &
 SERVER=$!
-trap 'kill $SERVER' EXIT
 sleep 0.5
+if ! kill -0 "$SERVER" 2>/dev/null; then
+    echo "Could not start a server on port $PORT (already in use?). Try PORT=<other port> $0" >&2
+    exit 1
+fi
+trap 'kill $SERVER' EXIT
 OUT=$("${CHROMIUM:-chromium}" --headless --disable-gpu --no-sandbox \
     --virtual-time-budget=30000 --dump-dom "http://127.0.0.1:$PORT/tests/ui.html" 2>/dev/null)
 echo "$OUT" | sed -n '/<pre id="log">/,/<\/pre>/p' | sed 's/<[^>]*>//g'
