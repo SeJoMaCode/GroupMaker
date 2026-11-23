@@ -39,7 +39,84 @@
         return people;
     }
 
-    const api = { normalizeGender, parsePeople };
+    function shuffle(items, rng = Math.random) {
+        const out = [...items];
+        for (let i = out.length - 1; i > 0; i--) {
+            const j = Math.floor(rng() * (i + 1));
+            [out[i], out[j]] = [out[j], out[i]];
+        }
+        return out;
+    }
+
+    /**
+     * Grouping strategies: group(people, numGroups, rng) -> Person[][].
+     * Add new strategies here.
+     */
+    const groupingStrategies = {
+        randomGrouping: {
+            displayName: 'Purely Random',
+            group(people, numGroups, rng = Math.random) {
+                const groups = Array.from({ length: numGroups }, () => []);
+                shuffle(people, rng).forEach((person, index) => groups[index % numGroups].push(person));
+                return groups;
+            }
+        }
+    };
+
+    // Split numGroups between men and women in proportion to headcount.
+    // Each gender with anyone in it gets at least one group.
+    function allocateGroups(menCount, womenCount, numGroups) {
+        const total = menCount + womenCount;
+        if (numGroups > total) {
+            throw new Error(`You cannot have more groups (${numGroups}) than men and women combined (${total}).`);
+        }
+        if (menCount === 0) return { men: 0, women: numGroups };
+        if (womenCount === 0) return { men: numGroups, women: 0 };
+        if (numGroups < 2) {
+            throw new Error('Separating by gender needs at least 2 groups: one for men and one for women.');
+        }
+        let men = Math.round(numGroups * menCount / total);
+        men = Math.min(Math.max(men, 1), numGroups - 1, menCount);
+        let women = numGroups - men;
+        if (women > womenCount) {
+            women = womenCount;
+            men = numGroups - women;
+        }
+        return { men, women };
+    }
+
+    function buildBoard(people, { byGender = false, sizeMode = 'numGroups', size, rng = Math.random } = {}) {
+        const strategy = groupingStrategies.randomGrouping;
+        const titled = (groups, label) => groups.map((members, i) => ({ title: `${label} ${i + 1}`, members }));
+
+        if (!byGender) {
+            const numGroups = sizeMode === 'maxSize' ? Math.ceil(people.length / size) : size;
+            if (numGroups > people.length) {
+                throw new Error(`You cannot have more groups (${numGroups}) than people (${people.length}).`);
+            }
+            return { groups: titled(strategy.group(people, numGroups, rng), 'Group'), unplaced: [], edited: false };
+        }
+
+        const men = people.filter(p => p.gender === 'Male');
+        const women = people.filter(p => p.gender === 'Female');
+        const unplaced = people.filter(p => p.gender === 'Unknown');
+        if (men.length + women.length === 0) {
+            throw new Error('No one is marked Male or Female in the Gender column, so there is nothing to separate.');
+        }
+        const counts = sizeMode === 'maxSize'
+            ? { men: Math.ceil(men.length / size), women: Math.ceil(women.length / size) }
+            : allocateGroups(men.length, women.length, size);
+        return {
+            groups: [
+                ...titled(strategy.group(men, counts.men, rng), 'Men'),
+                ...titled(strategy.group(women, counts.women, rng), 'Women'),
+            ],
+            unplaced,
+            edited: false,
+        };
+    }
+
+    const api = { normalizeGender, parsePeople, shuffle, groupingStrategies, allocateGroups, buildBoard };
     if (typeof module === 'object' && module.exports) {
         module.exports = api;
     } else {
