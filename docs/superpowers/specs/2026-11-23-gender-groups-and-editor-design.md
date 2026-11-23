@@ -65,7 +65,7 @@ of people. Headings: `Group 1`, `Group 2`, …
   (`groupmaker.groupGenders`) and reused when the group count matches.
   Generation fills each numbered group from its chip's gender; alerts if a
   gender present in the file has no group, or a gender has more groups than
-  people. Reshuffle keeps the pattern. Max People per Group mode is unchanged.
+  people. Generating again keeps the pattern. Max People per Group mode is unchanged.
 - If there are no Male or Female people at all, an alert explains that.
 - Each side is shuffled into its own groups with `randomGrouping`.
 - Unknowns go to the **Unplaced** list.
@@ -90,9 +90,9 @@ Shown after Generate, above the slides.
 - Names can be dragged between any cards, including to and from Unplaced. Moving
   someone into an opposite-gender group is allowed.
 - Group titles are editable by clicking them; the new title is used on slides.
-- **Reshuffle** button re-runs grouping with the same people and settings as
-  the last Generate. If the board has manual edits, it asks for confirmation
-  first. Clicking Generate while the board has manual edits asks the same.
+- No Reshuffle button (removed 2026-11-23 at user request as redundant):
+  clicking Generate again makes a fresh shuffle, asking for confirmation first
+  if the board has manual edits.
 - No adding/removing people or groups.
 
 ## Slides
@@ -126,4 +126,4 @@ touches the page stays in `index.html`. Pieces:
   headless Chromium via `tests/run-ui.sh` (no installs). Checks: allocation math for several
   headcounts, Unknowns land in Unplaced, toggle off keeps everyone in groups,
   drag-and-drop moves people and redraws slides, title edits show on slides,
-  Reshuffle confirmation, downloads still work.
+  Generate-again confirmation, downloads still work.

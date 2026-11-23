@@ -202,25 +202,21 @@
                 heading.dispatchEvent(new win.FocusEvent('blur'));
                 check('rename blank: keeps old title', win.eval('board').groups[0].title === 'Leaders' && heading.textContent === 'Leaders');
             },
-            async function reshuffleConfirmsWhenEdited() {
+            async function generateAgainMakesFreshBoard() {
                 const win = await loadApp();
                 await genderBoard(win);
-                const reshuffle = win.document.getElementById('reshuffleBtn');
+                check('no Reshuffle button', !win.document.getElementById('reshuffleBtn'));
 
                 const unedited = win.eval('board');
-                reshuffle.click();
-                check('reshuffle unedited: no confirm needed, new board', win.eval('board') !== unedited);
+                await runGenerate(win);
+                check('generate again unedited: no confirm needed, new board', win.eval('board') !== unedited);
 
                 dragOnto(win, card(win, -1).querySelector('.member'), card(win, 2));
                 const edited = win.eval('board');
-                win.confirmAnswer = false;
-                reshuffle.click();
-                check('reshuffle cancelled: board kept', win.eval('board') === edited);
-
                 win.confirmAnswer = true;
-                reshuffle.click();
+                await runGenerate(win);
                 const fresh = win.eval('board');
-                check('reshuffle confirmed: fresh board', fresh !== edited && fresh.edited === false && fresh.unplaced.length === 2);
+                check('generate again confirmed: fresh board', fresh !== edited && fresh.edited === false && fresh.unplaced.length === 2);
             },
             async function generateConfirmsWhenEdited() {
                 const win = await loadApp();
@@ -279,8 +275,8 @@
                 check('chips: board follows chips', labels(win).join() === 'Women,Men,Women');
                 check('chips: Group 1 is all women', win.eval('board').groups[0].members.every(p => p.gender === 'Female'));
                 check('chips: Group 2 has all 6 men', win.eval('board').groups[1].members.length === 6);
-                win.document.getElementById('reshuffleBtn').click();
-                check('chips: Reshuffle keeps pattern', labels(win).join() === 'Women,Men,Women');
+                await runGenerate(win);
+                check('chips: generating again keeps pattern', labels(win).join() === 'Women,Men,Women');
             },
             async function chipsThatDoNotFitAlert() {
                 const win = await loadApp();

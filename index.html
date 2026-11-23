@@ -224,9 +224,6 @@
         .board-toolbar[hidden] {
             display: none;
         }
-        .board-toolbar button {
-            width: auto;
-        }
         #unplacedNote {
             color: #ffc107; /* Amber so unplaced people aren't forgotten */
             font-weight: 600;
@@ -363,7 +360,6 @@
 
         <div id="results">
             <div class="board-toolbar" id="boardToolbar" hidden>
-                <button id="reshuffleBtn" type="button">Reshuffle</button>
                 <span id="boardSummary"></span>
                 <span id="unplacedNote"></span>
             </div>
@@ -386,10 +382,8 @@
 
         const GROUPS_PER_CANVAS = 3;
 
-        // Current board, plus what produced it (reused by Reshuffle).
+        // Current board (groups, unplaced people, and whether it was edited by hand).
         let board = null;
-        let lastPeople = null;
-        let lastOptions = null;
 
         // --- Mode toggle: show/hide the correct input ---
         document.querySelectorAll('input[name="sizeMode"]').forEach(radio => {
@@ -540,20 +534,12 @@
                     options.groupGenders = [...chipGenders];
                 }
                 board = GroupMaker.buildBoard(people, options);
-                lastPeople = people;
-                lastOptions = options;
             } catch (error) {
                 alert(error.message);
                 return;
             }
             render();
         }
-
-        document.getElementById('reshuffleBtn').addEventListener('click', () => {
-            if (board.edited && !confirm('Reshuffle and discard your manual changes?')) return;
-            board = GroupMaker.buildBoard(lastPeople, lastOptions);
-            render();
-        });
 
         function render() {
             renderBoard();

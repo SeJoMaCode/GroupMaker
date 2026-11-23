@@ -39,7 +39,8 @@ Other columns are ignored.
    size range). Edit the board: drag names between groups (or to/from Unplaced), and click a
    group title to rename it. The slides update as you go. Unplaced people are
    not on the slides.
-6. **Reshuffle** starts over with the same people and settings.
+6. Click **Generate Groups** again for a fresh shuffle (it asks first if you've
+   edited the board).
 7. Download the images.
 
 ## Development
