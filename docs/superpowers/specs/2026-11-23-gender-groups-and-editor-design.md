@@ -61,7 +61,10 @@ of people. Headings: `Group 1`, `Group 2`, …
 - If there are no Male or Female people at all, an alert explains that.
 - Each side is shuffled into its own groups with `randomGrouping`.
 - Unknowns go to the **Unplaced** list.
-- Headings: `Men 1`, `Men 2`, …, `Women 1`, …
+- Headings: `Group 1`, `Group 2`, … numbered straight through (men's groups
+  first). Each group carries an informational `label` (`Men` / `Women`) shown
+  on its board card only, never on slides. (Changed 2026-11-23 at user request;
+  originally `Men N` / `Women N`.)
 
 The existing step that randomly shuffles the order of groups is removed; groups
 appear in board order (men's groups first, then women's).
@@ -73,6 +76,9 @@ Shown after Generate, above the slides.
 - One card per group, in a responsive grid, plus an **Unplaced** card whenever
   it holds anyone.
 - Each name shows a small gender tag (M / F / ?).
+- Each card header shows its member count; a summary line above the board
+  shows group count, placed people, and the size range (e.g.
+  `6 groups · 52 people · sizes 8–9`). Counts update live.
 - Names can be dragged between any cards, including to and from Unplaced. Moving
   someone into an opposite-gender group is allowed.
 - Group titles are editable by clicking them; the new title is used on slides.

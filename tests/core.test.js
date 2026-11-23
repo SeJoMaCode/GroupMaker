@@ -92,6 +92,7 @@ test('buildBoard without gender puts everyone in Group N', () => {
     assert.deepEqual(ids(board.groups.flatMap(g => g.members)), [...Array(10).keys()]);
     assert.deepEqual(board.unplaced, []);
     assert.equal(board.edited, false);
+    assert.ok(board.groups.every(g => !('label' in g)));
 
     const bySize = GM.buildBoard(everyone, { byGender: false, sizeMode: 'maxSize', size: 4, rng: seeded() });
     assert.deepEqual(titles(bySize), ['Group 1', 'Group 2', 'Group 3']);
@@ -105,7 +106,8 @@ test('buildBoard without gender puts everyone in Group N', () => {
 test('buildBoard with gender and Number of Groups', () => {
     const everyone = people({ Male: 6, Female: 3, Unknown: 2 });
     const board = GM.buildBoard(everyone, { byGender: true, sizeMode: 'numGroups', size: 3, rng: seeded() });
-    assert.deepEqual(titles(board), ['Men 1', 'Men 2', 'Women 1']);
+    assert.deepEqual(titles(board), ['Group 1', 'Group 2', 'Group 3']);
+    assert.deepEqual(board.groups.map(g => g.label), ['Men', 'Men', 'Women']);
     assert.ok(board.groups[0].members.concat(board.groups[1].members).every(p => p.gender === 'Male'));
     assert.ok(board.groups[2].members.every(p => p.gender === 'Female'));
     assert.deepEqual(ids(board.unplaced), [9, 10]);
@@ -115,12 +117,14 @@ test('buildBoard with gender and Number of Groups', () => {
 test('buildBoard with gender and Max People per Group sizes each gender separately', () => {
     const everyone = people({ Male: 7, Female: 3, Unknown: 1 });
     const board = GM.buildBoard(everyone, { byGender: true, sizeMode: 'maxSize', size: 3, rng: seeded() });
-    assert.deepEqual(titles(board), ['Men 1', 'Men 2', 'Men 3', 'Women 1']);
+    assert.deepEqual(titles(board), ['Group 1', 'Group 2', 'Group 3', 'Group 4']);
+    assert.deepEqual(board.groups.map(g => g.label), ['Men', 'Men', 'Men', 'Women']);
 });
 
 test('buildBoard with gender handles one gender and rejects none', () => {
     const women = GM.buildBoard(people({ Female: 5, Unknown: 1 }), { byGender: true, sizeMode: 'numGroups', size: 2 });
-    assert.deepEqual(titles(women), ['Women 1', 'Women 2']);
+    assert.deepEqual(titles(women), ['Group 1', 'Group 2']);
+    assert.deepEqual(women.groups.map(g => g.label), ['Women', 'Women']);
     assert.throws(
         () => GM.buildBoard(people({ Unknown: 3 }), { byGender: true, sizeMode: 'numGroups', size: 1 }),
         /No one is marked Male or Female/
@@ -187,4 +191,13 @@ test('renameGroup trims, ignores blank or unchanged titles', () => {
 test('paginate splits into pages', () => {
     assert.deepEqual(GM.paginate([1, 2, 3, 4, 5, 6, 7], 3), [[1, 2, 3], [4, 5, 6], [7]]);
     assert.deepEqual(GM.paginate([], 3), []);
+});
+
+test('summarizeBoard describes placed people and group sizes', () => {
+    const board = sampleBoard();
+    assert.equal(GM.summarizeBoard(board), '2 groups · 4 people · size 2');
+    GM.movePerson(board, 4, 0);
+    assert.equal(GM.summarizeBoard(board), '2 groups · 5 people · sizes 2–3');
+    const single = { groups: [{ title: 'Group 1', members: people({ Male: 1 }) }], unplaced: [], edited: false };
+    assert.equal(GM.summarizeBoard(single), '1 group · 1 person · size 1');
 });

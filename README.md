@@ -24,12 +24,15 @@ Other columns are ignored.
 1. Upload the spreadsheet.
 2. Choose **Number of Groups** or **Max People per Group** and enter a number.
 3. Optionally tick **Separate groups by gender**:
-   - Men and women are grouped separately (`Men 1`, `Women 1`, …).
+   - Men and women are grouped separately. Groups are still numbered
+     `Group 1`, `Group 2`, … (men's groups first); each card on the board is
+     labelled Men or Women, but the slides only show the group name.
    - With Number of Groups, the groups are split between men and women by headcount.
    - With Max People per Group, each gender is sized separately.
    - People marked `Unknown` go to **Unplaced** for you to place by hand.
 4. Click **Generate Groups**.
-5. Edit the board: drag names between groups (or to/from Unplaced), and click a
+5. The board shows each group's size, plus a summary line (groups, people,
+   size range). Edit the board: drag names between groups (or to/from Unplaced), and click a
    group title to rename it. The slides update as you go. Unplaced people are
    not on the slides.
 6. **Reshuffle** starts over with the same people and settings.

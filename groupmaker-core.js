@@ -90,14 +90,18 @@
 
     function buildBoard(people, { byGender = false, sizeMode = 'numGroups', size, rng = Math.random } = {}) {
         const strategy = groupingStrategies.randomGrouping;
-        const titled = (groups, label) => groups.map((members, i) => ({ title: `${label} ${i + 1}`, members }));
+        // Groups are numbered straight through. In gender mode each also gets an
+        // informational label ('Men' / 'Women') for the board; it is never drawn on slides.
+        const numbered = groups => groups.map((group, i) => ({ title: `Group ${i + 1}`, ...group }));
+        const labelled = (groups, label) => groups.map(members => ({ label, members }));
 
         if (!byGender) {
             const numGroups = sizeMode === 'maxSize' ? Math.ceil(people.length / size) : size;
             if (numGroups > people.length) {
                 throw new Error(`You cannot have more groups (${numGroups}) than people (${people.length}).`);
             }
-            return { groups: titled(strategy.group(people, numGroups, rng), 'Group'), unplaced: [], edited: false };
+            const groups = strategy.group(people, numGroups, rng).map(members => ({ members }));
+            return { groups: numbered(groups), unplaced: [], edited: false };
         }
 
         const men = people.filter(p => p.gender === 'Male');
@@ -110,10 +114,10 @@
             ? { men: Math.ceil(men.length / size), women: Math.ceil(women.length / size) }
             : allocateGroups(men.length, women.length, size);
         return {
-            groups: [
-                ...titled(strategy.group(men, counts.men, rng), 'Men'),
-                ...titled(strategy.group(women, counts.women, rng), 'Women'),
-            ],
+            groups: numbered([
+                ...labelled(strategy.group(men, counts.men, rng), 'Men'),
+                ...labelled(strategy.group(women, counts.women, rng), 'Women'),
+            ]),
             unplaced,
             edited: false,
         };
@@ -141,6 +145,20 @@
         return true;
     }
 
+    // e.g. '6 groups · 52 people · sizes 8–9'. Counts placed people only.
+    function summarizeBoard(board) {
+        const sizes = board.groups.map(g => g.members.length);
+        const placed = sizes.reduce((sum, n) => sum + n, 0);
+        const min = Math.min(...sizes);
+        const max = Math.max(...sizes);
+        const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+        return [
+            plural(board.groups.length, 'group', 'groups'),
+            plural(placed, 'person', 'people'),
+            min === max ? `size ${min}` : `sizes ${min}–${max}`,
+        ].join(' · ');
+    }
+
     function paginate(items, perPage) {
         const pages = [];
         for (let i = 0; i < items.length; i += perPage) pages.push(items.slice(i, i + perPage));
@@ -149,7 +167,7 @@
 
     const api = {
         UNPLACED, normalizeGender, parsePeople, shuffle, groupingStrategies,
-        allocateGroups, buildBoard, movePerson, renameGroup, paginate,
+        allocateGroups, buildBoard, movePerson, renameGroup, summarizeBoard, paginate,
     };
     if (typeof module === 'object' && module.exports) {
         module.exports = api;

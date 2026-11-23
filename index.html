@@ -178,8 +178,37 @@
             border-color: #007bff;
             background-color: #223246;
         }
+        .group-header {
+            display: flex;
+            align-items: baseline;
+            gap: 0.5rem;
+            margin-bottom: 0.5rem;
+        }
+        .group-count {
+            flex-shrink: 0;
+            padding: 1px 8px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: #b0c4de;
+            background-color: #2a3a4a;
+            border-radius: 999px;
+        }
+        .group-label {
+            display: inline-block;
+            margin-bottom: 0.5rem;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #b0c4de;
+        }
+        #boardSummary {
+            color: #b0c4de;
+        }
         .group-title {
-            margin: 0 0 0.5rem;
+            flex: 1;
+            min-width: 0;
+            margin: 0;
             padding: 2px 4px;
             font-size: 1rem;
             color: #ffffff;
@@ -257,6 +286,7 @@
         <div id="results">
             <div class="board-toolbar" id="boardToolbar" hidden>
                 <button id="reshuffleBtn" type="button">Reshuffle</button>
+                <span id="boardSummary"></span>
                 <span id="unplacedNote"></span>
             </div>
             <!-- Editable group cards; drag names between them -->
@@ -366,19 +396,21 @@
             const boardEl = document.getElementById('board');
             boardEl.innerHTML = '';
             board.groups.forEach((group, index) => {
-                boardEl.appendChild(createGroupCard(group.title, group.members, index));
+                boardEl.appendChild(createGroupCard(group.title, group.members, index, group.label));
             });
             if (board.unplaced.length > 0) {
                 boardEl.appendChild(createGroupCard('Unplaced', board.unplaced, GroupMaker.UNPLACED));
             }
 
             document.getElementById('boardToolbar').hidden = false;
+            document.getElementById('boardSummary').textContent = GroupMaker.summarizeBoard(board);
             const count = board.unplaced.length;
             document.getElementById('unplacedNote').textContent =
                 count === 0 ? '' : `${count} ${count === 1 ? 'person' : 'people'} not placed`;
         }
 
-        function createGroupCard(title, members, groupIndex) {
+        // label: 'Men' / 'Women' in gender mode, otherwise undefined. Board only, never on slides.
+        function createGroupCard(title, members, groupIndex, label) {
             const card = document.createElement('section');
             card.className = 'group-card' + (groupIndex === GroupMaker.UNPLACED ? ' unplaced' : '');
             card.dataset.groupIndex = groupIndex;
@@ -403,7 +435,21 @@
                     heading.textContent = board.groups[groupIndex].title;
                 });
             }
-            card.appendChild(heading);
+            const header = document.createElement('div');
+            header.className = 'group-header';
+            const count = document.createElement('span');
+            count.className = 'group-count';
+            count.textContent = members.length;
+            count.title = `${members.length} ${members.length === 1 ? 'person' : 'people'}`;
+            header.append(heading, count);
+            card.appendChild(header);
+
+            if (label) {
+                const labelEl = document.createElement('span');
+                labelEl.className = 'group-label';
+                labelEl.textContent = label;
+                card.appendChild(labelEl);
+            }
 
             const list = document.createElement('ul');
             list.className = 'member-list';

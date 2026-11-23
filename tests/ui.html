@@ -89,6 +89,7 @@
                 await generate(win, { byGender: false, size: 3 });
                 check('toggle off: Group 1..3', titles(win).join() === 'Group 1,Group 2,Group 3');
                 check('toggle off: nobody unplaced', win.eval('board').unplaced.length === 0);
+                check('toggle off: no Men/Women labels', !win.document.querySelector('.group-label'));
                 check('toggle off: one slide', win.document.querySelectorAll('#slides canvas').length === 1);
                 check('toggle off: no Download All', !win.document.querySelector('#slides button'));
             },
@@ -103,14 +104,14 @@
                 const win = await loadApp();
                 setFile(win, makeWorkbookFile(win, rowsFor({ Male: 6, Female: 3, Unknown: 2 })));
                 await generate(win, { byGender: true, size: 3 });
-                check('toggle on: Men 1, Men 2, Women 1', titles(win).join() === 'Men 1,Men 2,Women 1');
+                check('toggle on: Group 1..3', titles(win).join() === 'Group 1,Group 2,Group 3');
                 check('toggle on: 2 unplaced', win.eval('board').unplaced.length === 2);
             },
             async function toggleOnWithMaxSize() {
                 const win = await loadApp();
                 setFile(win, makeWorkbookFile(win, rowsFor({ Male: 6, Female: 3 })));
                 await generate(win, { byGender: true, sizeMode: 'maxSize', size: 3 });
-                check('max size 3: Men 1, Men 2, Women 1', titles(win).join() === 'Men 1,Men 2,Women 1');
+                check('max size 3: Group 1..3', titles(win).join() === 'Group 1,Group 2,Group 3');
             },
             async function toggleOnNeedsGenderColumn() {
                 const win = await loadApp();
@@ -126,6 +127,12 @@
                 check('board: Unplaced card has 2 people', card(win, -1).querySelectorAll('.member').length === 2);
                 check('board: note says 2 people not placed', doc.getElementById('unplacedNote').textContent === '2 people not placed');
                 check('board: gender tags shown', card(win, 0).querySelector('.gender-tag').textContent === 'M');
+                check('board: Men/Women labels', card(win, 0).querySelector('.group-label').textContent === 'Men'
+                    && card(win, 2).querySelector('.group-label').textContent === 'Women');
+                check('board: Unplaced has no label', !card(win, -1).querySelector('.group-label'));
+                check('board: card counts', card(win, 0).querySelector('.group-count').textContent === '3'
+                    && card(win, -1).querySelector('.group-count').textContent === '2');
+                check('board: summary', doc.getElementById('boardSummary').textContent === '3 groups · 9 people · size 3');
             },
             async function dragFromUnplacedIntoGroup() {
                 const win = await loadApp();
@@ -137,6 +144,8 @@
                 check('drag: 1 left unplaced', b.unplaced.length === 1);
                 check('drag: note says 1 person not placed', win.document.getElementById('unplacedNote').textContent === '1 person not placed');
                 check('drag: slide redrawn', slideHrefs(win)[0] !== before);
+                check('drag: count updated', card(win, 2).querySelector('.group-count').textContent === '4');
+                check('drag: summary updated', win.document.getElementById('boardSummary').textContent === '3 groups · 10 people · sizes 3–4');
             },
             async function dragOntoMemberInsertsBefore() {
                 const win = await loadApp();
