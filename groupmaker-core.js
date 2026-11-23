@@ -120,15 +120,16 @@
     }
 
     function movePerson(board, personId, toGroupIndex, beforePersonId = null) {
-        if (beforePersonId === personId) return;
+        if (beforePersonId === personId) return false;
         const lists = [board.unplaced, ...board.groups.map(g => g.members)];
         const from = lists.find(list => list.some(p => p.id === personId));
-        if (!from) return;
+        if (!from) return false;
         const [person] = from.splice(from.findIndex(p => p.id === personId), 1);
         const to = toGroupIndex === UNPLACED ? board.unplaced : board.groups[toGroupIndex].members;
         const at = beforePersonId === null ? -1 : to.findIndex(p => p.id === beforePersonId);
         to.splice(at === -1 ? to.length : at, 0, person);
         board.edited = true;
+        return true;
     }
 
     function renameGroup(board, groupIndex, title) {

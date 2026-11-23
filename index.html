@@ -411,6 +411,7 @@
             card.appendChild(list);
 
             card.addEventListener('dragover', e => {
+                if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
                 e.preventDefault();
                 card.classList.add('drag-over');
             });
@@ -419,14 +420,20 @@
             });
             card.addEventListener('drop', e => {
                 e.preventDefault();
-                const raw = e.dataTransfer.getData('text/plain');
-                if (raw === '') return;
+                const raw = e.dataTransfer.getData(DRAG_TYPE);
+                if (raw === '') {
+                    card.classList.remove('drag-over');
+                    return;
+                }
                 const before = e.target.closest('.member');
-                GroupMaker.movePerson(board, Number(raw), groupIndex, before ? Number(before.dataset.personId) : null);
-                render();
+                const moved = GroupMaker.movePerson(board, Number(raw), groupIndex, before ? Number(before.dataset.personId) : null);
+                if (moved) render();
+                else card.classList.remove('drag-over');
             });
             return card;
         }
+
+        const DRAG_TYPE = 'application/x-groupmaker-person';
 
         function createMemberItem(person) {
             const item = document.createElement('li');
@@ -443,7 +450,7 @@
             item.append(name, tag);
 
             item.addEventListener('dragstart', e => {
-                e.dataTransfer.setData('text/plain', String(person.id));
+                e.dataTransfer.setData(DRAG_TYPE, String(person.id));
                 e.dataTransfer.effectAllowed = 'move';
                 item.classList.add('dragging');
             });
@@ -555,8 +562,14 @@
                 let currentY = PADDING_Y;
 
                 ctx.fillStyle = 'white';
-                ctx.font = `bold ${FONT_SIZE_HEADER}px Arial`;
-                ctx.fillText(group.title, currentX, currentY);
+                let headerFontSize = FONT_SIZE_HEADER;
+                ctx.font = `bold ${headerFontSize}px Arial`;
+                const titleWidth = ctx.measureText(group.title).width;
+                if (titleWidth > COLUMN_WIDTH) {
+                    headerFontSize = Math.max(FONT_SIZE_HEADER * (COLUMN_WIDTH / titleWidth), FONT_SIZE_HEADER * MIN_FONT_SCALE);
+                    ctx.font = `bold ${headerFontSize}px Arial`;
+                }
+                ctx.fillText(group.title, currentX, currentY, COLUMN_WIDTH);
                 currentY += LINE_HEIGHT_HEADER;
 
                 const maxNameWidthAllowed = COLUMN_WIDTH - NAME_INDENT;

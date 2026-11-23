@@ -70,6 +70,7 @@
         function dragOnto(win, personItem, target) {
             const dt = new win.DataTransfer();
             personItem.dispatchEvent(new win.DragEvent('dragstart', { dataTransfer: dt, bubbles: true }));
+            target.dispatchEvent(new win.DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
             target.dispatchEvent(new win.DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
             personItem.dispatchEvent(new win.DragEvent('dragend', { dataTransfer: dt, bubbles: true }));
         }
@@ -199,6 +200,29 @@
                 win.document.getElementById('processBtn').click();
                 await wait(300);
                 check('generate cancelled: board kept', win.eval('board') === edited);
+            },
+            async function longTitleRedrawsSlide() {
+                const win = await loadApp();
+                await genderBoard(win);
+                const before = slideHrefs(win)[0];
+                const heading = card(win, 0).querySelector('.group-title');
+                heading.textContent = 'Leaders and Helpers of the Evening';
+                heading.dispatchEvent(new win.FocusEvent('blur'));
+                check('long title: stored', win.eval('board').groups[0].title === 'Leaders and Helpers of the Evening');
+                check('long title: slide redrawn', slideHrefs(win)[0] !== before);
+            },
+            async function foreignDropIgnored() {
+                const win = await loadApp();
+                await genderBoard(win);
+                const snapshot = JSON.stringify(win.eval('board'));
+                const dt = new win.DataTransfer();
+                dt.setData('text/plain', '0');
+                const target = card(win, 2);
+                target.dispatchEvent(new win.DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
+                target.dispatchEvent(new win.DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+                check('foreign drop: board unchanged', JSON.stringify(win.eval('board')) === snapshot);
+                check('foreign drop: not edited', win.eval('board').edited === false);
+                check('foreign drop: no drag-over left', win.document.querySelector('.drag-over') === null);
             },
             // --- end of tests ---
         ];

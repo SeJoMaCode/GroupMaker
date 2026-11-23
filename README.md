@@ -9,7 +9,7 @@ Live site: https://sejomacode.github.io/GroupMaker/
 
 - Only the first sheet is read.
 - Rows 1–2 are ignored (use them for a title or anything else).
-- Row 3 is the header row. Columns are found by header name, in any order.
+- Row 3 is the header row. Columns are found by header name, in any order. Header names must match exactly, including capitalisation (`Person`, `Gender`).
 - One person per row from row 4.
 
 | Column   | Required                         | Used for                                                                 |

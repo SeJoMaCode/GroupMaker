@@ -139,7 +139,7 @@ const names = list => list.map(p => p.name);
 
 test('movePerson moves from Unplaced to the end of a group', () => {
     const board = sampleBoard();
-    GM.movePerson(board, 4, 1);
+    assert.equal(GM.movePerson(board, 4, 1), true);
     assert.deepEqual(names(board.groups[1].members), ['Female0', 'Female1', 'Unknown0']);
     assert.deepEqual(board.unplaced, []);
     assert.equal(board.edited, true);
@@ -164,13 +164,13 @@ test('movePerson moves into Unplaced and reorders within a group', () => {
 
 test('movePerson ignores unknown people', () => {
     const board = sampleBoard();
-    GM.movePerson(board, 99, 0);
+    assert.equal(GM.movePerson(board, 99, 0), false);
     assert.deepEqual(board, sampleBoard());
 });
 
 test('movePerson onto itself changes nothing', () => {
     const board = sampleBoard();
-    GM.movePerson(board, 1, 0, 1);
+    assert.equal(GM.movePerson(board, 1, 0, 1), false);
     assert.deepEqual(board, sampleBoard());
 });
 
