@@ -1,0 +1,97 @@
+# Gender-separated groups and editable group board
+
+Date: 2026-11-23
+Status: approved in chat, awaiting spec review
+
+## Goal
+
+1. Optionally split people into single-gender groups (men with men, women with
+   women), using the spreadsheet's `Gender` column.
+2. Let the user edit groups by hand before downloading slides — mainly to place
+   people whose gender is `Unknown`.
+3. Remove the "Balanced (by First Visit)" strategy.
+
+## Spreadsheet format (unchanged except for requirements)
+
+- First sheet only. Rows 1–2 ignored. Row 3 is the header row. One person per
+  row from row 4.
+- Columns are matched by header name, not by letter.
+- `Person` — required always. The name drawn on slides.
+- `Gender` — required only when the gender toggle is on. Values: `Male`,
+  `Female`, `Unknown`. Matching is case-insensitive and trims whitespace; blank
+  or any other value counts as Unknown.
+- `First Visit` — no longer read or required.
+- The on-page description is updated to match this (it currently says
+  "Column A", which is wrong).
+
+## Inputs
+
+- Excel file upload (as now).
+- Number of groups (as now).
+- New checkbox: **Separate groups by gender**, off by default.
+- The strategy dropdown is removed. `groupingStrategies` stays as an object
+  holding the single `randomGrouping` strategy, so another can be added later.
+
+## Grouping
+
+**Toggle off:** everyone (including Unknowns) is shuffled into N groups with
+`randomGrouping`. Headings: `Group 1`, `Group 2`, …
+
+**Toggle on:**
+
+- People are split into Male, Female, and Unknown.
+- N groups are allocated between Male and Female in proportion to headcount,
+  rounded, with each side that has at least one person getting at least 1 group.
+  Example: 40 men, 20 women, N = 6 → 4 men's groups, 2 women's groups.
+- Validation: N must be at least the number of non-empty sides (1 or 2), and
+  each side cannot have more groups than people; the allocation is adjusted to
+  respect this, and if impossible an alert explains why.
+- Each side is shuffled into its own groups with `randomGrouping`.
+- Unknowns go to the **Unplaced** list.
+- Headings: `Men 1`, `Men 2`, …, `Women 1`, …
+
+The existing step that randomly shuffles the order of groups is removed; groups
+appear in board order (men's groups first, then women's).
+
+## Board (editor)
+
+Shown after Generate, above the slides.
+
+- One card per group, in a responsive grid, plus an **Unplaced** card whenever
+  it holds anyone.
+- Each name shows a small gender tag (M / F / ?).
+- Names can be dragged between any cards, including to and from Unplaced. Moving
+  someone into an opposite-gender group is allowed.
+- Group titles are editable by clicking them; the new title is used on slides.
+- **Reshuffle** button re-runs grouping with the current inputs. If the board
+  has manual edits, it asks for confirmation first.
+- No adding/removing people or groups.
+
+## Slides
+
+- Same rendering as today: 1920×1080, black background, 3 groups per image,
+  one download link per image, plus Download All when there is more than one.
+- Drawn from board state; every board change redraws them.
+- Unplaced people are not drawn. A note near the slides says
+  "N people not placed" while Unplaced is non-empty.
+
+## Structure
+
+Single `index.html`, no build step, SheetJS from CDN as now. Code split into
+clear sections:
+
+- **parse** — workbook → array of `{ name, gender }`.
+- **grouping** — `groupingStrategies`, gender split, and allocation.
+- **state** — `{ groups: [{ title, members }], unplaced, edited }`, with move and
+  rename operations that trigger a re-render.
+- **board view** — renders state as cards, handles drag-and-drop (native HTML5
+  DnD) and title editing.
+- **slides** — existing canvas drawing, fed from state.
+
+## Testing
+
+- Sample spreadsheet with mixed Male/Female/Unknown/blank genders.
+- Run in headless Chromium (Playwright) and check: allocation math for several
+  headcounts, Unknowns land in Unplaced, toggle off keeps everyone in groups,
+  drag-and-drop moves people and redraws slides, title edits show on slides,
+  Reshuffle confirmation, downloads still work.
