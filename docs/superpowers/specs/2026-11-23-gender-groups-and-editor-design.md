@@ -76,8 +76,9 @@ Shown after Generate, above the slides.
 - Names can be dragged between any cards, including to and from Unplaced. Moving
   someone into an opposite-gender group is allowed.
 - Group titles are editable by clicking them; the new title is used on slides.
-- **Reshuffle** button re-runs grouping with the current inputs. If the board
-  has manual edits, it asks for confirmation first.
+- **Reshuffle** button re-runs grouping with the same people and settings as
+  the last Generate. If the board has manual edits, it asks for confirmation
+  first. Clicking Generate while the board has manual edits asks the same.
 - No adding/removing people or groups.
 
 ## Slides
@@ -90,8 +91,10 @@ Shown after Generate, above the slides.
 
 ## Structure
 
-Single `index.html`, no build step, SheetJS from CDN as now. Code split into
-clear sections:
+No build step, SheetJS from CDN as now. DOM-free logic (parse, grouping,
+state) lives in `groupmaker-core.js`, loaded by `index.html` with a plain
+`<script src>` tag so it can be unit-tested with `node --test`. Everything that
+touches the page stays in `index.html`. Pieces:
 
 - **parse** — workbook → array of `{ name, gender }`.
 - **grouping** — `groupingStrategies`, gender split, and allocation.
@@ -104,7 +107,9 @@ clear sections:
 ## Testing
 
 - Sample spreadsheet with mixed Male/Female/Unknown/blank genders.
-- Run in headless Chromium (Playwright) and check: allocation math for several
+- Unit tests for the core with `node --test` (no dependencies).
+- UI tests: `tests/ui.html` drives the app in an iframe, run in the system's
+  headless Chromium via `tests/run-ui.sh` (no installs). Checks: allocation math for several
   headcounts, Unknowns land in Unplaced, toggle off keeps everyone in groups,
   drag-and-drop moves people and redraws slides, title edits show on slides,
   Reshuffle confirmation, downloads still work.
