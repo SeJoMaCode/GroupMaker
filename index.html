@@ -131,13 +131,24 @@
         .mode-toggle input[type="radio"]:checked + label:hover {
             background-color: #0056b3;
         }
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            cursor: pointer;
+        }
+        .checkbox-label input {
+            width: 1.1rem;
+            height: 1.1rem;
+            margin: 0;
+        }
     </style>
 </head>
 <body>
 
     <main>
         <h1>Random Group Generator</h1>
-        <p>Upload an Excel file to randomly sort names from Column A (starting at Row 4) into groups.</p>
+        <p>Upload an Excel file with a header row in Row 3 and one person per row from Row 4. Names come from the <strong>Person</strong> column. The optional <strong>Gender</strong> column (Male, Female, Unknown) is used to separate groups by gender.</p>
 
         <div class="controls">
             <div class="control-group">
@@ -161,46 +172,38 @@
                 <label for="maxGroupSize">3. Enter Max People per Group</label>
                 <input type="number" id="maxGroupSize" min="1" placeholder="e.g., 10">
             </div>
+            <div class="control-group">
+                <label class="checkbox-label">
+                    <input type="checkbox" id="byGender">
+                    Separate groups by gender
+                </label>
+            </div>
         </div>
 
         <button id="processBtn">Generate Groups</button>
 
-        <!-- Canvases and download links will be dynamically added here -->
-        <div id="results"></div>
+        <div id="results">
+            <!-- Canvases and download links will be dynamically added here -->
+            <div id="slides"></div>
+        </div>
     </main>
 
+    <script src="groupmaker-core.js"></script>
     <script>
         /**
          * ===================================================================
-         * MODULAR GROUPING STRATEGIES
-         * ===================================================================
-         */
-
-        const groupingStrategies = {
-            randomGrouping: {
-                displayName: 'Purely Random',
-                group: function(people, numGroups) {
-                    console.log("Using Random Grouping strategy...");
-                    const shuffled = [...people];
-                    for (let i = shuffled.length - 1; i > 0; i--) {
-                        const j = Math.floor(Math.random() * (i + 1));
-                        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-                    }
-                    const groups = Array.from({ length: numGroups }, () => []);
-                    shuffled.forEach((person, index) => {
-                        groups[index % numGroups].push(person);
-                    });
-                    return groups;
-                }
-            }
-        };
-
-
-        /**
-         * ===================================================================
          * MAIN APPLICATION LOGIC
+         * Parsing, grouping, and board edits live in groupmaker-core.js.
+         * This script wires them to the page and draws the slides.
          * ===================================================================
          */
+
+        const GROUPS_PER_CANVAS = 3;
+
+        // Current board, plus what produced it (reused by Reshuffle).
+        let board = null;
+        let lastPeople = null;
+        let lastOptions = null;
 
         // --- Mode toggle: show/hide the correct input ---
         document.querySelectorAll('input[name="sizeMode"]').forEach(radio => {
@@ -213,103 +216,76 @@
 
         document.getElementById('processBtn').addEventListener('click', handleFile);
 
-        async function handleFile() {
-            const fileInput = document.getElementById('excelFile');
-            const resultsContainer = document.getElementById('results');
-
-            const file = fileInput.files[0];
+        function readOptions() {
             const isNumGroups = document.getElementById('modeNumGroups').checked;
+            const input = document.getElementById(isNumGroups ? 'groupCount' : 'maxGroupSize');
+            const size = parseInt(input.value);
+            if (isNaN(size) || size < 1) {
+                alert(isNumGroups ? "Please enter a valid number of groups." : "Please enter a valid max group size.");
+                return null;
+            }
+            return {
+                sizeMode: isNumGroups ? 'numGroups' : 'maxSize',
+                size,
+                byGender: document.getElementById('byGender').checked,
+            };
+        }
 
-            // --- 1. Validate Inputs ---
+        async function handleFile() {
+            const file = document.getElementById('excelFile').files[0];
             if (!file) {
                 alert("Please upload an Excel file.");
                 return;
             }
+            const options = readOptions();
+            if (!options) return;
 
-            let numGroups;
-            if (isNumGroups) {
-                const groupCountInput = document.getElementById('groupCount');
-                numGroups = parseInt(groupCountInput.value);
-                if (isNaN(numGroups) || numGroups < 1) {
-                    alert("Please enter a valid number of groups.");
-                    return;
-                }
-            } else {
-                const maxGroupSizeInput = document.getElementById('maxGroupSize');
-                const maxSize = parseInt(maxGroupSizeInput.value);
-                if (isNaN(maxSize) || maxSize < 1) {
-                    alert("Please enter a valid max group size.");
-                    return;
-                }
-                // numGroups will be calculated after we know total people count
-                numGroups = null;
-                var pendingMaxSize = maxSize;
-            }
-
-            resultsContainer.innerHTML = '';
-
+            let rows;
             try {
-                // --- 2. Read and Parse the Excel File into JSON ---
-                const data = await file.arrayBuffer();
-                const workbook = XLSX.read(data);
-                const firstSheetName = workbook.SheetNames[0];
-                const worksheet = workbook.Sheets[firstSheetName];
-
-                const people = XLSX.utils.sheet_to_json(worksheet, { range: 2 });
-
-                if (people.length === 0) {
-                    alert("No data found starting from Row 4. Please check your file.");
-                    return;
-                }
-                if (!people[0].hasOwnProperty('Person')) {
-                    alert("Could not find a 'Person' column in the header (Row 3). Please check your file.");
-                    return;
-                }
-
-                // --- Calculate numGroups from max size if needed ---
-                if (numGroups === null) {
-                    numGroups = Math.ceil(people.length / pendingMaxSize);
-                    if (numGroups < 1) numGroups = 1;
-                }
-
-                if (people.length < numGroups) {
-                    alert(`You cannot have more groups (${numGroups}) than people (${people.length}).`);
-                    return;
-                }
-
-                // --- 3. Group People ---
-                const selectedStrategyKey = Object.keys(groupingStrategies)[0];
-                const groupingAlgorithm = groupingStrategies[selectedStrategyKey].group;
-                let allGroups = groupingAlgorithm(people, numGroups);
-
-                // --- 4. Shuffle the order of the final groups ---
-                for (let i = allGroups.length - 1; i > 0; i--) {
-                    const j = Math.floor(Math.random() * (i + 1));
-                    [allGroups[i], allGroups[j]] = [allGroups[j], allGroups[i]];
-                }
-
-                // --- 5. Draw Groups on Multiple Canvases if Needed ---
-                const groupsPerCanvas = 3;
-                for (let i = 0; i < allGroups.length; i += groupsPerCanvas) {
-                    const canvasGroups = allGroups.slice(i, i + groupsPerCanvas);
-                    const groupStartIndex = i;
-                    createCanvasForGroups(canvasGroups, groupStartIndex);
-                }
-
-                // --- 6. Add "Download All" button if multiple canvases were created ---
-                if (allGroups.length > groupsPerCanvas) {
-                    createDownloadAllButton();
-                }
-
-            } catch (error)
-            {
+                const workbook = XLSX.read(await file.arrayBuffer());
+                const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+                // Skip rows 1-2; row 3 is the header row.
+                rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, range: 2, defval: '' });
+            } catch (error) {
                 console.error("Error processing file:", error);
                 alert("An error occurred while processing the file. Please ensure it is a valid Excel file.");
+                return;
+            }
+
+            try {
+                const people = GroupMaker.parsePeople(rows, { requireGender: options.byGender });
+                board = GroupMaker.buildBoard(people, options);
+                lastPeople = people;
+                lastOptions = options;
+            } catch (error) {
+                alert(error.message);
+                return;
+            }
+            render();
+        }
+
+        function render() {
+            renderSlides();
+        }
+
+        /**
+         * ===================================================================
+         * SLIDES
+         * ===================================================================
+         */
+
+        function renderSlides() {
+            const slides = document.getElementById('slides');
+            slides.innerHTML = '';
+            const pages = GroupMaker.paginate(board.groups, GROUPS_PER_CANVAS);
+            pages.forEach((pageGroups, pageIndex) => createCanvasForGroups(pageGroups, pageIndex));
+            if (pages.length > 1) {
+                createDownloadAllButton();
             }
         }
 
         function createDownloadAllButton() {
-            const resultsContainer = document.getElementById('results');
+            const slides = document.getElementById('slides');
             const downloadAllBtn = document.createElement('button');
 
             downloadAllBtn.textContent = 'Download All Images';
@@ -328,7 +304,7 @@
             downloadAllBtn.onmouseout = () => { downloadAllBtn.style.backgroundColor = '#17a2b8'; };
 
             downloadAllBtn.addEventListener('click', () => {
-                const downloadLinks = resultsContainer.querySelectorAll('a');
+                const downloadLinks = slides.querySelectorAll('a');
                 let delay = 0;
                 downloadLinks.forEach(link => {
                     setTimeout(() => { link.click(); }, delay);
@@ -336,12 +312,11 @@
                 });
             });
 
-            resultsContainer.prepend(downloadAllBtn);
+            slides.prepend(downloadAllBtn);
         }
 
-        function createCanvasForGroups(groups, groupStartIndex) {
-            const resultsContainer = document.getElementById('results');
-            const canvasIndex = groupStartIndex / 3;
+        function createCanvasForGroups(groups, canvasIndex) {
+            const slides = document.getElementById('slides');
 
             const container = document.createElement('div');
             container.style.marginBottom = '2rem';
@@ -349,7 +324,7 @@
             const canvas = document.createElement('canvas');
             const downloadLink = document.createElement('a');
 
-            drawGroupsOnCanvasHorizontal(groups, canvas, groupStartIndex);
+            drawGroupsOnCanvasHorizontal(groups, canvas);
 
             downloadLink.href = canvas.toDataURL('image/png');
             downloadLink.download = `random-groups-part-${canvasIndex + 1}.png`;
@@ -368,10 +343,10 @@
 
             container.appendChild(canvas);
             container.appendChild(downloadLink);
-            resultsContainer.appendChild(container);
+            slides.appendChild(container);
         }
 
-        function drawGroupsOnCanvasHorizontal(groups, canvas, groupStartIndex) {
+        function drawGroupsOnCanvasHorizontal(groups, canvas) {
             const ctx = canvas.getContext('2d');
 
             canvas.width = 1920;
@@ -393,17 +368,17 @@
             const totalContentWidth = (COLUMN_WIDTH * numColumns) + (COLUMN_SPACING * (numColumns > 1 ? numColumns - 1 : 0));
             let currentX = (canvas.width - totalContentWidth) / 2;
 
-            groups.forEach((group, index) => {
+            groups.forEach(group => {
                 let currentY = PADDING_Y;
 
                 ctx.fillStyle = 'white';
                 ctx.font = `bold ${FONT_SIZE_HEADER}px Arial`;
-                ctx.fillText(`Group ${groupStartIndex + index + 1}`, currentX, currentY);
+                ctx.fillText(group.title, currentX, currentY);
                 currentY += LINE_HEIGHT_HEADER;
 
                 const maxNameWidthAllowed = COLUMN_WIDTH - NAME_INDENT;
-                group.forEach(person => {
-                    const name = person.Person;
+                group.members.forEach(person => {
+                    const name = person.name;
                     let currentFontSize = BASE_FONT_SIZE_NAME;
                     ctx.font = `${currentFontSize}px Arial`;
 

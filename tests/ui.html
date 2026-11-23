@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>GroupMaker UI tests</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head>
+<body>
+    <pre id="log"></pre>
+    <iframe id="app" width="1200" height="900"></iframe>
+    <script>
+        const log = document.getElementById('log');
+        let failures = 0;
+
+        function check(name, ok) {
+            log.textContent += `${ok ? 'PASS' : 'FAIL'} ${name}\n`;
+            if (!ok) failures++;
+        }
+
+        const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+        // Fresh copy of the app for each test; alert/confirm are captured.
+        async function loadApp() {
+            const frame = document.getElementById('app');
+            await new Promise(resolve => { frame.onload = resolve; frame.src = '../index.html?' + Math.random(); });
+            const win = frame.contentWindow;
+            win.alerts = [];
+            win.confirmAnswer = true;
+            win.alert = msg => win.alerts.push(msg);
+            win.confirm = () => win.confirmAnswer;
+            return win;
+        }
+
+        // rows: [[name, gender], ...]. Builds an xlsx with rows 1-2 as junk and the header on row 3.
+        function makeWorkbookFile(win, rows, header = ['Person', 'Gender', 'First Visit']) {
+            const aoa = [['Attendance export'], [], header, ...rows];
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Sheet1');
+            const bytes = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+            return new win.File([bytes], 'people.xlsx');
+        }
+
+        function setFile(win, file) {
+            const dt = new win.DataTransfer();
+            dt.items.add(file);
+            win.document.getElementById('excelFile').files = dt.files;
+        }
+
+        async function generate(win, { byGender, sizeMode = 'numGroups', size }) {
+            const doc = win.document;
+            doc.getElementById('byGender').checked = byGender;
+            doc.getElementById(sizeMode === 'numGroups' ? 'modeNumGroups' : 'modeMaxSize').click();
+            doc.getElementById(sizeMode === 'numGroups' ? 'groupCount' : 'maxGroupSize').value = size;
+            doc.getElementById('processBtn').click();
+            await wait(300);
+        }
+
+        function rowsFor(counts) {
+            const rows = [];
+            for (const [gender, n] of Object.entries(counts)) {
+                for (let i = 0; i < n; i++) rows.push([`${gender} Person ${i}`, gender]);
+            }
+            return rows;
+        }
+
+        const titles = win => win.eval('board').groups.map(g => g.title);
+        const slideHrefs = win => [...win.document.querySelectorAll('#slides a')].map(a => a.href);
+
+        const tests = [
+            async function toggleOffKeepsEveryoneInGroups() {
+                const win = await loadApp();
+                setFile(win, makeWorkbookFile(win, rowsFor({ Male: 4, Female: 4, Unknown: 2 })));
+                await generate(win, { byGender: false, size: 3 });
+                check('toggle off: Group 1..3', titles(win).join() === 'Group 1,Group 2,Group 3');
+                check('toggle off: nobody unplaced', win.eval('board').unplaced.length === 0);
+                check('toggle off: one slide', win.document.querySelectorAll('#slides canvas').length === 1);
+                check('toggle off: no Download All', !win.document.querySelector('#slides button'));
+            },
+            async function manyGroupsMakeSeveralSlides() {
+                const win = await loadApp();
+                setFile(win, makeWorkbookFile(win, rowsFor({ Male: 10 })));
+                await generate(win, { byGender: false, size: 7 });
+                check('7 groups: three slides', win.document.querySelectorAll('#slides canvas').length === 3);
+                check('7 groups: Download All shown', !!win.document.querySelector('#slides button'));
+            },
+            async function toggleOnSplitsByGender() {
+                const win = await loadApp();
+                setFile(win, makeWorkbookFile(win, rowsFor({ Male: 6, Female: 3, Unknown: 2 })));
+                await generate(win, { byGender: true, size: 3 });
+                check('toggle on: Men 1, Men 2, Women 1', titles(win).join() === 'Men 1,Men 2,Women 1');
+                check('toggle on: 2 unplaced', win.eval('board').unplaced.length === 2);
+            },
+            async function toggleOnWithMaxSize() {
+                const win = await loadApp();
+                setFile(win, makeWorkbookFile(win, rowsFor({ Male: 6, Female: 3 })));
+                await generate(win, { byGender: true, sizeMode: 'maxSize', size: 3 });
+                check('max size 3: Men 1, Men 2, Women 1', titles(win).join() === 'Men 1,Men 2,Women 1');
+            },
+            async function toggleOnNeedsGenderColumn() {
+                const win = await loadApp();
+                setFile(win, makeWorkbookFile(win, [['Al'], ['Bea']], ['Person']));
+                await generate(win, { byGender: true, size: 1 });
+                check('missing Gender column alerts', win.alerts.some(a => a.includes("'Gender' column")));
+            },
+            // --- end of tests ---
+        ];
+
+        (async () => {
+            for (const t of tests) {
+                try {
+                    await t();
+                } catch (error) {
+                    check(`${t.name} threw ${error}`, false);
+                }
+            }
+            const done = document.createElement('div');
+            done.id = 'done';
+            done.textContent = failures === 0 ? 'ALL PASSED' : `${failures} FAILED`;
+            document.body.appendChild(done);
+        })();
+    </script>
+</body>
+</html>
