@@ -20,31 +20,50 @@
         }
         main {
             background-color: #2a3a4a; /* Darker card background */
-            padding: 2.5rem;
+            padding: 1.5rem 2rem;
             border-radius: 12px;
             box-shadow: 0 8px 30px rgba(0,0,0,0.25);
             width: 100%;
-            max-width: 700px;
+            max-width: 1600px;
+            box-sizing: border-box;
             text-align: center;
             border: 1px solid #4a5a6a;
         }
         h1 {
             color: #ffffff; /* White heading */
-            margin-bottom: 0.5rem;
+            margin: 0 0 0.25rem;
         }
         p {
             color: #b0c4de; /* Lighter blue-gray text */
-            margin-bottom: 2rem;
+            margin: 0 0 1.25rem;
             font-size: 0.95rem;
         }
+        /* One wrapping row: file, size mode, number, gender toggle, Generate */
         .controls {
             display: flex;
-            flex-direction: column;
-            gap: 1.5rem;
-            margin-bottom: 2rem;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            gap: 1rem 1.25rem;
         }
         .control-group {
+            flex: 0 1 auto;
             text-align: left;
+        }
+        .control-group.file-group {
+            flex: 1 1 280px;
+        }
+        .control-group.number-group {
+            flex: 0 1 170px;
+        }
+        .control-group.checkbox-group {
+            display: flex;
+            align-items: center;
+            min-height: 42px;
+        }
+        .controls #processBtn {
+            flex: 0 0 auto;
+            width: auto;
+            padding: 11px 24px;
         }
         label {
             display: block;
@@ -91,7 +110,16 @@
             background-color: #0056b3;
         }
         #results {
-            margin-top: 2.5rem;
+            margin-top: 1.5rem;
+        }
+        /* Slide previews side by side; Download All spans the full row */
+        #slides {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(440px, 1fr));
+            gap: 1.5rem;
+        }
+        #slides > button {
+            grid-column: 1 / -1;
         }
         canvas {
             border: 1px solid #4a5a6a; /* Lighter border for canvas */
@@ -111,7 +139,8 @@
         }
         .mode-toggle label {
             flex: 1;
-            padding: 10px;
+            padding: 10px 14px;
+            white-space: nowrap;
             margin: 0;
             text-align: center;
             cursor: pointer;
@@ -132,6 +161,7 @@
             background-color: #0056b3;
         }
         .checkbox-label {
+            margin: 0;
             display: flex;
             align-items: center;
             gap: 0.5rem;
@@ -249,15 +279,15 @@
 
     <main>
         <h1>Random Group Generator</h1>
-        <p>Upload an Excel file with a header row in Row 3 and one person per row from Row 4. Names come from the <strong>Person</strong> column. The optional <strong>Gender</strong> column (Male, Female, Unknown) is used to separate groups by gender.</p>
+        <p>Excel file: header row in Row 3, one person per row from Row 4. Names come from the <strong>Person</strong> column; the optional <strong>Gender</strong> column (Male, Female, Unknown) is used to separate groups by gender.</p>
 
         <div class="controls">
-            <div class="control-group">
-                <label for="excelFile">1. Upload Excel File (.xlsx, .xls)</label>
+            <div class="control-group file-group">
+                <label for="excelFile">Excel file (.xlsx, .xls)</label>
                 <input type="file" id="excelFile" accept=".xlsx, .xls" required>
             </div>
             <div class="control-group">
-                <label>2. Group Size Mode</label>
+                <label>Group size</label>
                 <div class="mode-toggle">
                     <input type="radio" id="modeNumGroups" name="sizeMode" value="numGroups" checked>
                     <label for="modeNumGroups">Number of Groups</label>
@@ -265,23 +295,22 @@
                     <label for="modeMaxSize">Max People per Group</label>
                 </div>
             </div>
-            <div class="control-group" id="numGroupsControl">
-                <label for="groupCount">3. Enter Number of Groups</label>
+            <div class="control-group number-group" id="numGroupsControl">
+                <label for="groupCount">Number of groups</label>
                 <input type="number" id="groupCount" min="1" placeholder="e.g., 5">
             </div>
-            <div class="control-group" id="maxSizeControl" style="display: none;">
-                <label for="maxGroupSize">3. Enter Max People per Group</label>
+            <div class="control-group number-group" id="maxSizeControl" style="display: none;">
+                <label for="maxGroupSize">Max people per group</label>
                 <input type="number" id="maxGroupSize" min="1" placeholder="e.g., 10">
             </div>
-            <div class="control-group">
+            <div class="control-group checkbox-group">
                 <label class="checkbox-label">
                     <input type="checkbox" id="byGender">
                     Separate groups by gender
                 </label>
             </div>
+            <button id="processBtn">Generate Groups</button>
         </div>
-
-        <button id="processBtn">Generate Groups</button>
 
         <div id="results">
             <div class="board-toolbar" id="boardToolbar" hidden>
@@ -535,7 +564,6 @@
             downloadAllBtn.style.cursor = 'pointer';
             downloadAllBtn.style.transition = 'background-color 0.2s ease-in-out';
             downloadAllBtn.style.width = '100%';
-            downloadAllBtn.style.marginBottom = '2rem';
             downloadAllBtn.onmouseover = () => { downloadAllBtn.style.backgroundColor = '#138496'; };
             downloadAllBtn.onmouseout = () => { downloadAllBtn.style.backgroundColor = '#17a2b8'; };
 
@@ -555,7 +583,6 @@
             const slides = document.getElementById('slides');
 
             const container = document.createElement('div');
-            container.style.marginBottom = '2rem';
 
             const canvas = document.createElement('canvas');
             const downloadLink = document.createElement('a');
