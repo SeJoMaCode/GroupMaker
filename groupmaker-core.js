@@ -120,6 +120,7 @@
     }
 
     function movePerson(board, personId, toGroupIndex, beforePersonId = null) {
+        if (beforePersonId === personId) return;
         const lists = [board.unplaced, ...board.groups.map(g => g.members)];
         const from = lists.find(list => list.some(p => p.id === personId));
         if (!from) return;

@@ -142,6 +142,78 @@
             height: 1.1rem;
             margin: 0;
         }
+        .board-toolbar {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 1rem;
+        }
+        .board-toolbar[hidden] {
+            display: none;
+        }
+        .board-toolbar button {
+            width: auto;
+        }
+        #unplacedNote {
+            color: #ffc107; /* Amber so unplaced people aren't forgotten */
+            font-weight: 600;
+        }
+        .board {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2.5rem;
+            text-align: left;
+        }
+        .group-card {
+            background-color: #1a2533;
+            border: 1px solid #4a5a6a;
+            border-radius: 8px;
+            padding: 0.75rem;
+        }
+        .group-card.unplaced {
+            border: 1px dashed #ffc107;
+        }
+        .group-card.drag-over {
+            border-color: #007bff;
+            background-color: #223246;
+        }
+        .group-title {
+            margin: 0 0 0.5rem;
+            padding: 2px 4px;
+            font-size: 1rem;
+            color: #ffffff;
+            border-radius: 4px;
+            outline: none;
+        }
+        .group-title[contenteditable="true"]:hover,
+        .group-title:focus {
+            background-color: #2a3a4a;
+        }
+        .member-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            min-height: 1.5rem;
+        }
+        .member {
+            display: flex;
+            justify-content: space-between;
+            gap: 0.5rem;
+            padding: 4px 6px;
+            margin-bottom: 4px;
+            background-color: #2a3a4a;
+            border-radius: 4px;
+            cursor: grab;
+        }
+        .member.dragging {
+            opacity: 0.4;
+        }
+        .gender-tag {
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #b0c4de;
+        }
     </style>
 </head>
 <body>
@@ -183,6 +255,12 @@
         <button id="processBtn">Generate Groups</button>
 
         <div id="results">
+            <div class="board-toolbar" id="boardToolbar" hidden>
+                <button id="reshuffleBtn" type="button">Reshuffle</button>
+                <span id="unplacedNote"></span>
+            </div>
+            <!-- Editable group cards; drag names between them -->
+            <div class="board" id="board"></div>
             <!-- Canvases and download links will be dynamically added here -->
             <div id="slides"></div>
         </div>
@@ -232,6 +310,7 @@
         }
 
         async function handleFile() {
+            if (board && board.edited && !confirm('Generate new groups and discard your manual changes?')) return;
             const file = document.getElementById('excelFile').files[0];
             if (!file) {
                 alert("Please upload an Excel file.");
@@ -264,8 +343,112 @@
             render();
         }
 
+        document.getElementById('reshuffleBtn').addEventListener('click', () => {
+            if (board.edited && !confirm('Reshuffle and discard your manual changes?')) return;
+            board = GroupMaker.buildBoard(lastPeople, lastOptions);
+            render();
+        });
+
         function render() {
+            renderBoard();
             renderSlides();
+        }
+
+        /**
+         * ===================================================================
+         * BOARD (editable group cards)
+         * ===================================================================
+         */
+
+        const GENDER_TAGS = { Male: 'M', Female: 'F', Unknown: '?' };
+
+        function renderBoard() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+            board.groups.forEach((group, index) => {
+                boardEl.appendChild(createGroupCard(group.title, group.members, index));
+            });
+            if (board.unplaced.length > 0) {
+                boardEl.appendChild(createGroupCard('Unplaced', board.unplaced, GroupMaker.UNPLACED));
+            }
+
+            document.getElementById('boardToolbar').hidden = false;
+            const count = board.unplaced.length;
+            document.getElementById('unplacedNote').textContent =
+                count === 0 ? '' : `${count} ${count === 1 ? 'person' : 'people'} not placed`;
+        }
+
+        function createGroupCard(title, members, groupIndex) {
+            const card = document.createElement('section');
+            card.className = 'group-card' + (groupIndex === GroupMaker.UNPLACED ? ' unplaced' : '');
+            card.dataset.groupIndex = groupIndex;
+
+            const heading = document.createElement('h3');
+            heading.className = 'group-title';
+            heading.textContent = title;
+            if (groupIndex !== GroupMaker.UNPLACED) {
+                heading.contentEditable = 'true';
+                heading.spellcheck = false;
+                heading.addEventListener('keydown', e => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        heading.blur();
+                    }
+                });
+                // Only the slides need redrawing; the heading already shows the new title.
+                heading.addEventListener('blur', () => {
+                    if (GroupMaker.renameGroup(board, groupIndex, heading.textContent)) {
+                        renderSlides();
+                    }
+                    heading.textContent = board.groups[groupIndex].title;
+                });
+            }
+            card.appendChild(heading);
+
+            const list = document.createElement('ul');
+            list.className = 'member-list';
+            members.forEach(person => list.appendChild(createMemberItem(person)));
+            card.appendChild(list);
+
+            card.addEventListener('dragover', e => {
+                e.preventDefault();
+                card.classList.add('drag-over');
+            });
+            card.addEventListener('dragleave', e => {
+                if (!card.contains(e.relatedTarget)) card.classList.remove('drag-over');
+            });
+            card.addEventListener('drop', e => {
+                e.preventDefault();
+                const raw = e.dataTransfer.getData('text/plain');
+                if (raw === '') return;
+                const before = e.target.closest('.member');
+                GroupMaker.movePerson(board, Number(raw), groupIndex, before ? Number(before.dataset.personId) : null);
+                render();
+            });
+            return card;
+        }
+
+        function createMemberItem(person) {
+            const item = document.createElement('li');
+            item.className = 'member';
+            item.draggable = true;
+            item.dataset.personId = person.id;
+
+            const name = document.createElement('span');
+            name.textContent = person.name;
+            const tag = document.createElement('span');
+            tag.className = 'gender-tag';
+            tag.textContent = GENDER_TAGS[person.gender];
+            tag.title = person.gender;
+            item.append(name, tag);
+
+            item.addEventListener('dragstart', e => {
+                e.dataTransfer.setData('text/plain', String(person.id));
+                e.dataTransfer.effectAllowed = 'move';
+                item.classList.add('dragging');
+            });
+            item.addEventListener('dragend', () => item.classList.remove('dragging'));
+            return item;
         }
 
         /**

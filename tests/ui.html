@@ -66,6 +66,21 @@
         const titles = win => win.eval('board').groups.map(g => g.title);
         const slideHrefs = win => [...win.document.querySelectorAll('#slides a')].map(a => a.href);
 
+        // Simulate an HTML5 drag of a board member onto a card (or onto another member).
+        function dragOnto(win, personItem, target) {
+            const dt = new win.DataTransfer();
+            personItem.dispatchEvent(new win.DragEvent('dragstart', { dataTransfer: dt, bubbles: true }));
+            target.dispatchEvent(new win.DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+            personItem.dispatchEvent(new win.DragEvent('dragend', { dataTransfer: dt, bubbles: true }));
+        }
+
+        const card = (win, groupIndex) => win.document.querySelector(`.group-card[data-group-index="${groupIndex}"]`);
+
+        async function genderBoard(win) {
+            setFile(win, makeWorkbookFile(win, rowsFor({ Male: 6, Female: 3, Unknown: 2 })));
+            await generate(win, { byGender: true, size: 3 });
+        }
+
         const tests = [
             async function toggleOffKeepsEveryoneInGroups() {
                 const win = await loadApp();
@@ -101,6 +116,89 @@
                 setFile(win, makeWorkbookFile(win, [['Al'], ['Bea']], ['Person']));
                 await generate(win, { byGender: true, size: 1 });
                 check('missing Gender column alerts', win.alerts.some(a => a.includes("'Gender' column")));
+            },
+            async function boardShowsCardsAndUnplacedNote() {
+                const win = await loadApp();
+                await genderBoard(win);
+                const doc = win.document;
+                check('board: 3 group cards + Unplaced', doc.querySelectorAll('#board .group-card').length === 4);
+                check('board: Unplaced card has 2 people', card(win, -1).querySelectorAll('.member').length === 2);
+                check('board: note says 2 people not placed', doc.getElementById('unplacedNote').textContent === '2 people not placed');
+                check('board: gender tags shown', card(win, 0).querySelector('.gender-tag').textContent === 'M');
+            },
+            async function dragFromUnplacedIntoGroup() {
+                const win = await loadApp();
+                await genderBoard(win);
+                const before = slideHrefs(win)[0];
+                dragOnto(win, card(win, -1).querySelector('.member'), card(win, 2));
+                const b = win.eval('board');
+                check('drag: Women 1 now has 4', b.groups[2].members.length === 4);
+                check('drag: 1 left unplaced', b.unplaced.length === 1);
+                check('drag: note says 1 person not placed', win.document.getElementById('unplacedNote').textContent === '1 person not placed');
+                check('drag: slide redrawn', slideHrefs(win)[0] !== before);
+            },
+            async function dragOntoMemberInsertsBefore() {
+                const win = await loadApp();
+                await genderBoard(win);
+                const target = card(win, 0).querySelector('.member');
+                const targetId = Number(target.dataset.personId);
+                const moving = card(win, -1).querySelector('.member');
+                const movingId = Number(moving.dataset.personId);
+                dragOnto(win, moving, target);
+                const members = win.eval('board').groups[0].members.map(p => p.id);
+                check('drag onto member: inserted before it', members[0] === movingId && members[1] === targetId);
+            },
+            async function lastUnplacedHidesCard() {
+                const win = await loadApp();
+                await genderBoard(win);
+                dragOnto(win, card(win, -1).querySelector('.member'), card(win, 2));
+                dragOnto(win, card(win, -1).querySelector('.member'), card(win, 2));
+                check('empty Unplaced: card hidden', !card(win, -1));
+                check('empty Unplaced: note cleared', win.document.getElementById('unplacedNote').textContent === '');
+            },
+            async function renameGroupUpdatesSlides() {
+                const win = await loadApp();
+                await genderBoard(win);
+                const before = slideHrefs(win)[0];
+                const heading = card(win, 0).querySelector('.group-title');
+                heading.textContent = 'Leaders';
+                heading.dispatchEvent(new win.FocusEvent('blur'));
+                check('rename: title stored', win.eval('board').groups[0].title === 'Leaders');
+                check('rename: slide redrawn', slideHrefs(win)[0] !== before);
+
+                heading.textContent = '   ';
+                heading.dispatchEvent(new win.FocusEvent('blur'));
+                check('rename blank: keeps old title', win.eval('board').groups[0].title === 'Leaders' && heading.textContent === 'Leaders');
+            },
+            async function reshuffleConfirmsWhenEdited() {
+                const win = await loadApp();
+                await genderBoard(win);
+                const reshuffle = win.document.getElementById('reshuffleBtn');
+
+                const unedited = win.eval('board');
+                reshuffle.click();
+                check('reshuffle unedited: no confirm needed, new board', win.eval('board') !== unedited);
+
+                dragOnto(win, card(win, -1).querySelector('.member'), card(win, 2));
+                const edited = win.eval('board');
+                win.confirmAnswer = false;
+                reshuffle.click();
+                check('reshuffle cancelled: board kept', win.eval('board') === edited);
+
+                win.confirmAnswer = true;
+                reshuffle.click();
+                const fresh = win.eval('board');
+                check('reshuffle confirmed: fresh board', fresh !== edited && fresh.edited === false && fresh.unplaced.length === 2);
+            },
+            async function generateConfirmsWhenEdited() {
+                const win = await loadApp();
+                await genderBoard(win);
+                dragOnto(win, card(win, -1).querySelector('.member'), card(win, 2));
+                const edited = win.eval('board');
+                win.confirmAnswer = false;
+                win.document.getElementById('processBtn').click();
+                await wait(300);
+                check('generate cancelled: board kept', win.eval('board') === edited);
             },
             // --- end of tests ---
         ];

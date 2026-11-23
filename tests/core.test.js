@@ -168,6 +168,12 @@ test('movePerson ignores unknown people', () => {
     assert.deepEqual(board, sampleBoard());
 });
 
+test('movePerson onto itself changes nothing', () => {
+    const board = sampleBoard();
+    GM.movePerson(board, 1, 0, 1);
+    assert.deepEqual(board, sampleBoard());
+});
+
 test('renameGroup trims, ignores blank or unchanged titles', () => {
     const board = sampleBoard();
     assert.equal(GM.renameGroup(board, 0, '   '), false);
