@@ -9,7 +9,14 @@ Status: approved in chat, awaiting spec review
    women), using the spreadsheet's `Gender` column.
 2. Let the user edit groups by hand before downloading slides — mainly to place
    people whose gender is `Unknown`.
-3. Remove the "Balanced (by First Visit)" strategy.
+3. Keep the "Max People per Group" sizing mode from the live branch.
+
+## Base
+
+Built on `claude/flexible-group-sizing-drker` (the branch GitHub Pages
+publishes), not `main`. That branch already removed the "Balanced (by First
+Visit)" strategy and the strategy dropdown, and added a group size mode:
+"Number of Groups" or "Max People per Group".
 
 ## Spreadsheet format (unchanged except for requirements)
 
@@ -27,25 +34,31 @@ Status: approved in chat, awaiting spec review
 ## Inputs
 
 - Excel file upload (as now).
-- Number of groups (as now).
+- Group size mode, as on the live branch: **Number of Groups** or
+  **Max People per Group**, with its matching number input.
 - New checkbox: **Separate groups by gender**, off by default.
-- The strategy dropdown is removed. `groupingStrategies` stays as an object
-  holding the single `randomGrouping` strategy, so another can be added later.
+- `groupingStrategies` stays as an object holding the single `randomGrouping`
+  strategy, so another can be added later. No strategy dropdown.
 
 ## Grouping
 
-**Toggle off:** everyone (including Unknowns) is shuffled into N groups with
-`randomGrouping`. Headings: `Group 1`, `Group 2`, …
+**Toggle off:** everyone (including Unknowns) is shuffled into groups with
+`randomGrouping`. Group count is N in Number of Groups mode, or
+`ceil(people / max)` in Max People per Group mode. N may not exceed the number
+of people. Headings: `Group 1`, `Group 2`, …
 
 **Toggle on:**
 
 - People are split into Male, Female, and Unknown.
-- N groups are allocated between Male and Female in proportion to headcount,
+- **Max People per Group mode:** men get `ceil(men / max)` groups and women get
+  `ceil(women / max)` groups, each sized independently.
+- **Number of Groups mode:** N groups are allocated between Male and Female in proportion to headcount,
   rounded, with each side that has at least one person getting at least 1 group.
   Example: 40 men, 20 women, N = 6 → 4 men's groups, 2 women's groups.
 - Validation: N must be at least the number of non-empty sides (1 or 2), and
   each side cannot have more groups than people; the allocation is adjusted to
   respect this, and if impossible an alert explains why.
+- If there are no Male or Female people at all, an alert explains that.
 - Each side is shuffled into its own groups with `randomGrouping`.
 - Unknowns go to the **Unplaced** list.
 - Headings: `Men 1`, `Men 2`, …, `Women 1`, …
