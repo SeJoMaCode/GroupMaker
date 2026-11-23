@@ -8,6 +8,9 @@
 (function (root) {
     'use strict';
 
+    // Group index that refers to the Unplaced list.
+    const UNPLACED = -1;
+
     function normalizeGender(value) {
         const v = String(value ?? '').trim().toLowerCase();
         if (v === 'male') return 'Male';
@@ -116,7 +119,36 @@
         };
     }
 
-    const api = { normalizeGender, parsePeople, shuffle, groupingStrategies, allocateGroups, buildBoard };
+    function movePerson(board, personId, toGroupIndex, beforePersonId = null) {
+        const lists = [board.unplaced, ...board.groups.map(g => g.members)];
+        const from = lists.find(list => list.some(p => p.id === personId));
+        if (!from) return;
+        const [person] = from.splice(from.findIndex(p => p.id === personId), 1);
+        const to = toGroupIndex === UNPLACED ? board.unplaced : board.groups[toGroupIndex].members;
+        const at = beforePersonId === null ? -1 : to.findIndex(p => p.id === beforePersonId);
+        to.splice(at === -1 ? to.length : at, 0, person);
+        board.edited = true;
+    }
+
+    function renameGroup(board, groupIndex, title) {
+        const trimmed = String(title).trim();
+        const group = board.groups[groupIndex];
+        if (!trimmed || trimmed === group.title) return false;
+        group.title = trimmed;
+        board.edited = true;
+        return true;
+    }
+
+    function paginate(items, perPage) {
+        const pages = [];
+        for (let i = 0; i < items.length; i += perPage) pages.push(items.slice(i, i + perPage));
+        return pages;
+    }
+
+    const api = {
+        UNPLACED, normalizeGender, parsePeople, shuffle, groupingStrategies,
+        allocateGroups, buildBoard, movePerson, renameGroup, paginate,
+    };
     if (typeof module === 'object' && module.exports) {
         module.exports = api;
     } else {

@@ -126,3 +126,59 @@ test('buildBoard with gender handles one gender and rejects none', () => {
         /No one is marked Male or Female/
     );
 });
+
+function sampleBoard() {
+    const [m0, m1, f0, f1, u0] = people({ Male: 2, Female: 2, Unknown: 1 });
+    return {
+        groups: [{ title: 'Men 1', members: [m0, m1] }, { title: 'Women 1', members: [f0, f1] }],
+        unplaced: [u0],
+        edited: false,
+    };
+}
+const names = list => list.map(p => p.name);
+
+test('movePerson moves from Unplaced to the end of a group', () => {
+    const board = sampleBoard();
+    GM.movePerson(board, 4, 1);
+    assert.deepEqual(names(board.groups[1].members), ['Female0', 'Female1', 'Unknown0']);
+    assert.deepEqual(board.unplaced, []);
+    assert.equal(board.edited, true);
+});
+
+test('movePerson inserts before a given person', () => {
+    const board = sampleBoard();
+    GM.movePerson(board, 4, 0, 1);
+    assert.deepEqual(names(board.groups[0].members), ['Male0', 'Unknown0', 'Male1']);
+});
+
+test('movePerson moves into Unplaced and reorders within a group', () => {
+    const board = sampleBoard();
+    GM.movePerson(board, 0, GM.UNPLACED);
+    assert.deepEqual(names(board.unplaced), ['Unknown0', 'Male0']);
+    assert.deepEqual(names(board.groups[0].members), ['Male1']);
+
+    const other = sampleBoard();
+    GM.movePerson(other, 1, 0, 0);
+    assert.deepEqual(names(other.groups[0].members), ['Male1', 'Male0']);
+});
+
+test('movePerson ignores unknown people', () => {
+    const board = sampleBoard();
+    GM.movePerson(board, 99, 0);
+    assert.deepEqual(board, sampleBoard());
+});
+
+test('renameGroup trims, ignores blank or unchanged titles', () => {
+    const board = sampleBoard();
+    assert.equal(GM.renameGroup(board, 0, '   '), false);
+    assert.equal(GM.renameGroup(board, 0, 'Men 1'), false);
+    assert.equal(board.edited, false);
+    assert.equal(GM.renameGroup(board, 0, '  Leaders '), true);
+    assert.equal(board.groups[0].title, 'Leaders');
+    assert.equal(board.edited, true);
+});
+
+test('paginate splits into pages', () => {
+    assert.deepEqual(GM.paginate([1, 2, 3, 4, 5, 6, 7], 3), [[1, 2, 3], [4, 5, 6], [7]]);
+    assert.deepEqual(GM.paginate([], 3), []);
+});
